@@ -1,8 +1,6 @@
 package com.tp.facturacionapi.modelo;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 import lombok.experimental.SuperBuilder;
 
@@ -23,4 +21,26 @@ public class Cliente extends EntityId {
     private String cuit;
 
     private String domicilio;
+
+    private String email;
+
+    private String telefono;
+
+    private String localidad;
+
+    private String provincia;
+
+    @Column(name = "codigo_postal")
+    private String codigoPostal;
+
+    @Column(length = 500)
+    private String observaciones;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "condicion_iva_id")
+    private CondicionIva condicionIva;
+
+    @ManyToOne(fetch = FetchType.EAGER)
+    @JoinColumn(name = "lista_precio_id")
+    private ListaPrecio listaPrecio;
 }

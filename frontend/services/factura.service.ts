@@ -1,5 +1,6 @@
 import {
-    ArticuloDTO, ClienteDTO, ClienteRequestDTO, FacturaComprobanteDTO, FacturaFiltrosDTO, FacturaReporteDTO, FacturaRequestDTO, PaginaDTO
+    ArticuloDTO, ClienteDTO, ClienteRequestDTO, CondicionIvaDTO, FacturaComprobanteDTO,
+    FacturaFiltrosDTO, FacturaReporteDTO, FacturaRequestDTO, ListaPrecioDTO, PaginaDTO, PuntoVentaDTO
 } from '../models/factura.dto.js';
 
 export class FacturaService {
@@ -24,7 +25,6 @@ export class FacturaService {
         return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
     }
 
-    // Devuelve una página (backend nuevo) o el listado completo (backend viejo)
     obtenerFacturas(filtros: FacturaFiltrosDTO = {}): Promise<PaginaDTO<FacturaReporteDTO> | FacturaReporteDTO[]> {
         const params = new URLSearchParams();
         Object.entries(filtros).forEach(([k, v]) => {
@@ -34,21 +34,60 @@ export class FacturaService {
         return this.request(`/facturas${qs ? `?${qs}` : ''}`);
     }
 
-    // Comprobante completo (cabecera + ítems + totales) para ver/imprimir
     obtenerComprobante(id: number): Promise<FacturaComprobanteDTO> {
         return this.request(`/facturas/${id}`);
     }
 
-    obtenerArticulos(): Promise<ArticuloDTO[]> {
-        return this.request('/articulos');
+    obtenerArticulos(listaPrecioId?: number): Promise<ArticuloDTO[]> {
+        const qs = listaPrecioId ? `?listaPrecioId=${encodeURIComponent(String(listaPrecioId))}` : '';
+        return this.request(`/listas-precios-articulos/catalogo${qs}`);
     }
 
-    obtenerClientes(): Promise<ClienteDTO[]> {
-        return this.request('/clientes');
+    obtenerListasPreciosArticulos(listaPrecioId?: number): Promise<any[]> {
+        const qs = listaPrecioId ? `?listaPrecioId=${encodeURIComponent(String(listaPrecioId))}` : '';
+        return this.request(`/listas-precios-articulos${qs}`);
+    }
+
+    crearListaPrecioArticulo(item: any): Promise<any> {
+        return this.request('/listas-precios-articulos', this.json('POST', item));
+    }
+
+    actualizarListaPrecioArticulo(id: number, item: any): Promise<any> {
+        return this.request(`/listas-precios-articulos/${id}`, this.json('PUT', item));
+    }
+
+    eliminarListaPrecioArticulo(id: number): Promise<void> {
+        return this.request(`/listas-precios-articulos/${id}`, { method: 'DELETE' });
+    }
+
+    obtenerClientes(q?: string, listaPrecioId?: number): Promise<ClienteDTO[]> {
+        const params = new URLSearchParams();
+        if (q && q.trim()) params.append('q', q.trim());
+        if (listaPrecioId !== undefined && listaPrecioId !== null) {
+            params.append('listaPrecioId', String(listaPrecioId));
+        }
+        const qs = params.toString();
+        return this.request(`/clientes${qs ? `?${qs}` : ''}`);
     }
 
     crearCliente(cliente: ClienteRequestDTO): Promise<ClienteDTO> {
         return this.request('/clientes', this.json('POST', cliente));
+    }
+
+    obtenerCondicionesIva(): Promise<CondicionIvaDTO[]> {
+        return this.request('/condiciones-iva');
+    }
+
+    crearCondicionIva(denominacion: string): Promise<CondicionIvaDTO> {
+        return this.request('/condiciones-iva', this.json('POST', { denominacion }));
+    }
+
+    obtenerPuntosVenta(): Promise<PuntoVentaDTO[]> {
+        return this.request('/puntos-venta');
+    }
+
+    obtenerListasPrecios(): Promise<ListaPrecioDTO[]> {
+        return this.request('/listas-precios');
     }
 
     crearFactura(factura: FacturaRequestDTO): Promise<FacturaReporteDTO> {
@@ -63,7 +102,6 @@ export class FacturaService {
         return this.actualizarFactura(id, { estado });
     }
 
-    // El backend hace una anulación lógica (estado = "ANULADA")
     eliminarFactura(id: number): Promise<void> {
         return this.request(`/facturas/${id}`, { method: 'DELETE' });
     }

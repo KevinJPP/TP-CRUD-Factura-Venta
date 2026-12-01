@@ -23,7 +23,6 @@ export class FacturaService {
     json(method, body) {
         return { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
     }
-    // Devuelve una página (backend nuevo) o el listado completo (backend viejo)
     obtenerFacturas(filtros = {}) {
         const params = new URLSearchParams();
         Object.entries(filtros).forEach(([k, v]) => {
@@ -33,18 +32,50 @@ export class FacturaService {
         const qs = params.toString();
         return this.request(`/facturas${qs ? `?${qs}` : ''}`);
     }
-    // Comprobante completo (cabecera + ítems + totales) para ver/imprimir
     obtenerComprobante(id) {
         return this.request(`/facturas/${id}`);
     }
-    obtenerArticulos() {
-        return this.request('/articulos');
+    obtenerArticulos(listaPrecioId) {
+        const qs = listaPrecioId ? `?listaPrecioId=${encodeURIComponent(String(listaPrecioId))}` : '';
+        return this.request(`/listas-precios-articulos/catalogo${qs}`);
     }
-    obtenerClientes() {
-        return this.request('/clientes');
+    obtenerListasPreciosArticulos(listaPrecioId) {
+        const qs = listaPrecioId ? `?listaPrecioId=${encodeURIComponent(String(listaPrecioId))}` : '';
+        return this.request(`/listas-precios-articulos${qs}`);
+    }
+    crearListaPrecioArticulo(item) {
+        return this.request('/listas-precios-articulos', this.json('POST', item));
+    }
+    actualizarListaPrecioArticulo(id, item) {
+        return this.request(`/listas-precios-articulos/${id}`, this.json('PUT', item));
+    }
+    eliminarListaPrecioArticulo(id) {
+        return this.request(`/listas-precios-articulos/${id}`, { method: 'DELETE' });
+    }
+    obtenerClientes(q, listaPrecioId) {
+        const params = new URLSearchParams();
+        if (q && q.trim())
+            params.append('q', q.trim());
+        if (listaPrecioId !== undefined && listaPrecioId !== null) {
+            params.append('listaPrecioId', String(listaPrecioId));
+        }
+        const qs = params.toString();
+        return this.request(`/clientes${qs ? `?${qs}` : ''}`);
     }
     crearCliente(cliente) {
         return this.request('/clientes', this.json('POST', cliente));
+    }
+    obtenerCondicionesIva() {
+        return this.request('/condiciones-iva');
+    }
+    crearCondicionIva(denominacion) {
+        return this.request('/condiciones-iva', this.json('POST', { denominacion }));
+    }
+    obtenerPuntosVenta() {
+        return this.request('/puntos-venta');
+    }
+    obtenerListasPrecios() {
+        return this.request('/listas-precios');
     }
     crearFactura(factura) {
         return this.request('/facturas', this.json('POST', factura));
@@ -55,7 +86,6 @@ export class FacturaService {
     actualizarEstado(id, estado) {
         return this.actualizarFactura(id, { estado });
     }
-    // El backend hace una anulación lógica (estado = "ANULADA")
     eliminarFactura(id) {
         return this.request(`/facturas/${id}`, { method: 'DELETE' });
     }

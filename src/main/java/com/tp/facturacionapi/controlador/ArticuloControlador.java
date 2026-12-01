@@ -29,14 +29,19 @@ public class ArticuloControlador {
     // Catálogo para el "carrito": cada artículo con su precio de venta vigente
     @GetMapping
     public List<ArticuloDTO> listarArticulos() {
-        Map<Long, Double> precios = new HashMap<>();
+        Map<Long, ListaPrecioArticulo> vigentes = new HashMap<>();
         for (ListaPrecioArticulo lpa : listaPrecioArticuloRepositorio.findAllByOrderByIdAsc()) {
-            precios.put(lpa.getArticulo().getId(), lpa.getPrecioVenta()); // el último pisa al anterior
+            vigentes.put(lpa.getArticulo().getId(), lpa); // el último pisa al anterior
         }
 
         return articuloRepositorio.findAll().stream()
-                .map((Articulo a) -> new ArticuloDTO(
-                        a.getId(), a.getCodigo(), a.getDenominacion(), precios.getOrDefault(a.getId(), 0.0)))
+                .map((Articulo a) -> {
+                    ListaPrecioArticulo lpa = vigentes.get(a.getId());
+                    return new ArticuloDTO(
+                            a.getId(), a.getCodigo(), a.getDenominacion(),
+                            lpa != null ? lpa.getPrecioVenta() : 0.0,
+                            lpa != null ? lpa.getId() : null);
+                })
                 .toList();
     }
 }

@@ -1,13 +1,13 @@
 export type EstadoFactura = 'EMITIDA' | 'ANULADA' | string;
 
+// El precio NO viaja: lo fija el servidor a partir del registro de ListaPrecioArticulo.
 export interface FacturaDetalleRequestDTO {
-    articuloId: number;
+    listaPrecioArticuloId: number;
     cantidad: number;
-    precioUnitario: number;
 }
 
 export interface FacturaRequestDTO {
-    fechaEmision?: string; // ISO: "2026-10-23T00:00:00"
+    fechaEmision?: string;
     estado?: EstadoFactura;
     clienteId?: number;
     puntoVentaId?: number;
@@ -24,25 +24,22 @@ export interface FacturaReporteDTO {
     clienteDenominacion: string;
 }
 
-// Espeja los @RequestParam de GET /api/facturas
 export interface FacturaFiltrosDTO {
     fechaDesde?: string;
     fechaHasta?: string;
     estado?: string;
     montoMinimo?: number;
-    id?: number | string;  // N.º de comprobante
-    cliente?: string;      // texto contenido en la denominación del cliente
-    page?: number;         // número de página, base 0
-    size?: number;         // filas por página
+    id?: number | string;
+    cliente?: string;
+    page?: number;
+    size?: number;
 }
 
-// Totales de TODOS los resultados filtrados (no solo de la página visible)
 export interface ResumenFacturasDTO {
     anuladas: number;
     importeVigente: number;
 }
 
-// Respuesta paginada de GET /api/facturas?page=&size=
 export interface PaginaDTO<T> {
     content: T[];
     totalElements: number;
@@ -50,30 +47,62 @@ export interface PaginaDTO<T> {
     resumen?: ResumenFacturasDTO;
 }
 
-// Espeja la entidad Cliente que devuelve GET /api/clientes
+export interface ListaPrecioDTO {
+    id: number;
+    denominacion: string;
+    codigo?: string;
+}
+
+export interface CondicionIvaDTO {
+    id: number;
+    denominacion: string;
+}
+
+export interface PuntoVentaDTO {
+    id: number;
+    numero: number;
+    descripcion?: string;
+    tipoComprobante?: 'A' | 'B' | string;
+    domicilioComercial?: string;
+}
+
 export interface ClienteDTO {
     id: number;
     denominacion: string;
     cuit?: string;
     domicilio?: string;
+    email?: string;
+    telefono?: string;
+    localidad?: string;
+    provincia?: string;
+    codigoPostal?: string;
+    observaciones?: string;
+    condicionIva?: CondicionIvaDTO | null;
+    listaPrecio?: ListaPrecioDTO | null;
 }
 
-// Cuerpo de POST /api/clientes
 export interface ClienteRequestDTO {
     denominacion: string;
     cuit?: string;
     domicilio?: string;
+    email?: string;
+    telefono?: string;
+    localidad?: string;
+    provincia?: string;
+    codigoPostal?: string;
+    observaciones?: string;
+    condicionIva?: { id: number } | null;
+    listaPrecio?: { id: number } | null;
 }
 
-// Espeja ArticuloDTO de GET /api/articulos (artículo + precio de venta vigente)
 export interface ArticuloDTO {
     id: number;
     codigo: string;
     denominacion: string;
     precio: number;
+    listaPrecioArticuloId: number | null;
 }
 
-// Comprobante completo que devuelve GET /api/facturas/{id}
 export interface FacturaComprobanteItemDTO {
     articuloId: number | null;
     codigo: string | null;
@@ -86,6 +115,7 @@ export interface FacturaComprobanteItemDTO {
 export interface FacturaComprobanteDTO {
     id: number;
     numero: number;
+    tipoComprobante?: 'A' | 'B' | string;
     puntoVentaNumero: number | null;
     puntoVentaDomicilio: string | null;
     fechaEmision: string | null;

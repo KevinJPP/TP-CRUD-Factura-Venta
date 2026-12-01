@@ -1,9 +1,11 @@
 package com.tp.facturacionapi;
 
 import com.tp.facturacionapi.modelo.Articulo;
+import com.tp.facturacionapi.modelo.CondicionIva;
 import com.tp.facturacionapi.modelo.ListaPrecio;
 import com.tp.facturacionapi.modelo.ListaPrecioArticulo;
 import com.tp.facturacionapi.repositorio.ArticuloRepositorio;
+import com.tp.facturacionapi.repositorio.CondicionIvaRepositorio;
 import com.tp.facturacionapi.repositorio.ListaPrecioArticuloRepositorio;
 import com.tp.facturacionapi.repositorio.ListaPrecioRepositorio;
 import org.springframework.boot.CommandLineRunner;
@@ -80,6 +82,30 @@ public class DatosIniciales {
             // Artículo que ya estaba cargado en la base sin precio
             {"ART-100", "Monitor 24 pulgadas", 185000.0},
     };
+
+    // {palabra clave para detectar si ya existe, denominacion a crear}
+    private static final String[][] CONDICIONES_IVA = {
+            {"responsable inscripto", "IVA Responsable Inscripto"},
+            {"monotribut", "Responsable Monotributo"},
+            {"exento", "IVA Sujeto Exento"},
+            {"consumidor final", "Consumidor Final"},
+    };
+
+    /** Crea las 4 condiciones frente al IVA que todavía no existan (no toca las ya cargadas). */
+    @Bean
+    CommandLineRunner cargarCondicionesIva(CondicionIvaRepositorio condiciones) {
+        return args -> {
+            for (String[] c : CONDICIONES_IVA) {
+                boolean existe = condiciones.findAll().stream().anyMatch(ci ->
+                        ci.getDenominacion() != null && ci.getDenominacion().toLowerCase().contains(c[0]));
+                if (!existe) {
+                    CondicionIva nueva = new CondicionIva();
+                    nueva.setDenominacion(c[1]);
+                    condiciones.save(nueva);
+                }
+            }
+        };
+    }
 
     @Bean
     CommandLineRunner cargarArticulos(ArticuloRepositorio articulos,

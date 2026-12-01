@@ -10,9 +10,11 @@ public class FacturaVentaDetalle {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
-    @JoinColumn(name = "articulo_id")
-    private Articulo articulo;
+    // De acá sale el artículo y el precio. El detalle guarda además una copia del precio
+    // al momento de facturar, para que un cambio posterior de la lista no altere facturas viejas.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "lista_precio_articulo_id")
+    private ListaPrecioArticulo listaPrecioArticulo;
 
     private Double cantidad;
     private Double precioUnitario;
@@ -32,12 +34,17 @@ public class FacturaVentaDetalle {
         this.id = id;
     }
 
-    public Articulo getArticulo() {
-        return articulo;
+    public ListaPrecioArticulo getListaPrecioArticulo() {
+        return listaPrecioArticulo;
     }
 
-    public void setArticulo(Articulo articulo) {
-        this.articulo = articulo;
+    public void setListaPrecioArticulo(ListaPrecioArticulo listaPrecioArticulo) {
+        this.listaPrecioArticulo = listaPrecioArticulo;
+    }
+
+    /** El artículo se obtiene siempre a través de la lista de precios. */
+    public Articulo getArticulo() {
+        return listaPrecioArticulo != null ? listaPrecioArticulo.getArticulo() : null;
     }
 
     public Double getCantidad() {

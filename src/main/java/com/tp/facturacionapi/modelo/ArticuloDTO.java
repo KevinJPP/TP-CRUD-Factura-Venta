@@ -14,4 +14,6 @@ public class ArticuloDTO {
     private String codigo;
     private String denominacion;
     private double precio;
+    // Registro de ListaPrecioArticulo del que sale el precio; es lo que se manda al facturar.
+    private Long listaPrecioArticuloId;
 }

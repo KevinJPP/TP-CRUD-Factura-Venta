@@ -1,25 +1,27 @@
 package com.tp.facturacionapi.modelo;
 
+/**
+ * Ítem de una factura. El cliente solo indica QUÉ registro de lista de precios quiere y CUÁNTO:
+ * el precio lo fija el servidor a partir de ListaPrecioArticulo.
+ */
 public class FacturaDetalleRequestDTO {
-    private Long articuloId;
+    private Long listaPrecioArticuloId;
     private Double cantidad;
-    private Double precioUnitario;
 
     public FacturaDetalleRequestDTO() {
     }
 
-    public FacturaDetalleRequestDTO(Long articuloId, Double cantidad, Double precioUnitario) {
-        this.articuloId = articuloId;
+    public FacturaDetalleRequestDTO(Long listaPrecioArticuloId, Double cantidad) {
+        this.listaPrecioArticuloId = listaPrecioArticuloId;
         this.cantidad = cantidad;
-        this.precioUnitario = precioUnitario;
     }
 
-    public Long getArticuloId() {
-        return articuloId;
+    public Long getListaPrecioArticuloId() {
+        return listaPrecioArticuloId;
     }
 
-    public void setArticuloId(Long articuloId) {
-        this.articuloId = articuloId;
+    public void setListaPrecioArticuloId(Long listaPrecioArticuloId) {
+        this.listaPrecioArticuloId = listaPrecioArticuloId;
     }
 
     public Double getCantidad() {
@@ -28,13 +30,5 @@ public class FacturaDetalleRequestDTO {
 
     public void setCantidad(Double cantidad) {
         this.cantidad = cantidad;
-    }
-
-    public Double getPrecioUnitario() {
-        return precioUnitario;
-    }
-
-    public void setPrecioUnitario(Double precioUnitario) {
-        this.precioUnitario = precioUnitario;
     }
 }

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Módulo de Facturación</title>
+    <title>M&oacute;dulo de Facturaci&oacute;n</title>
     <style>
 :root {
     --bg: #f5f6fa; --card: #fff; --text: #1d2433; --muted: #6b7385; --line: #e3e6ee;
@@ -17,7 +17,7 @@
         --bad: #ff8787; --bad-bg: #3a1c1c;
     }
 }
-* { box-sizing: border-box; }
+*, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); }
 .topbar { display: flex; justify-content: space-between; align-items: center; padding: 16px 24px; background: var(--card); border-bottom: 1px solid var(--line); }
 h1 { font-size: 1.2rem; margin: 0; }
@@ -66,17 +66,13 @@ td input { min-width: 90px; }
 
 #toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 10; }
 .toast { padding: 10px 16px; border-radius: 8px; background: var(--text); color: var(--bg); box-shadow: 0 4px 14px rgba(0,0,0,.25); max-width: 340px; }
-.toast.error { background: var(--bad); color: #fff; }
-.toast.exito { background: var(--ok); color: #fff; }
+.toast.error { background: #c92a2a; color: #fff; }
+.toast.exito { background: #1f8a4c; color: #fff; }
 
 [hidden] { display: none !important; }
 .tabs { display: flex; gap: 6px; }
 .tab { font: inherit; cursor: pointer; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--text); }
 .tab[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
-.fila-cliente { display: flex; gap: 10px; align-items: end; flex-wrap: wrap; }
-.fila-cliente label { flex: 1; min-width: 220px; max-width: 420px; }
-.panel-cliente { margin-top: 14px; padding-top: 14px; border-top: 1px dashed var(--line); }
-.panel-cliente .grid { margin-bottom: 12px; }
 .paginacion { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
 .paginacion:empty { display: none; }
 .paginacion .info { color: var(--muted); font-size: .85rem; }
@@ -110,6 +106,39 @@ dialog.modal::backdrop { background: rgba(0,0,0,.55); }
 .modal-foot .resumen { color: var(--muted); }
 .modal-foot .resumen strong { color: var(--text); }
 @media (max-width: 520px) { .art { flex-wrap: wrap; } .art-precio { text-align: left; } }
+/* ---------- Nueva factura ---------- */
+.form-factura { display: grid; gap: 16px; }
+.form-factura .card { padding: 20px 20px 22px; }
+.form-factura .acciones-form { display: flex; gap: 8px; }
+.fila-cliente { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 16px; }
+.fila-cliente .campo { flex: 1; min-width: 220px; max-width: 420px; display: grid; gap: 4px; }
+.fila-cliente .campo > label { font-size: .8rem; color: var(--muted); }
+.fila-cliente .btn { height: 40px; }
+.fila-cliente input[readonly] { height: 40px; cursor: default; }
+/* ---------- Dialogos de cliente ---------- */
+.fila-busqueda { display: flex; gap: 8px; }
+.fila-busqueda input { flex: 1; }
+.lista-clientes { min-height: 280px; }
+.lista-clientes li { padding: 10px 20px; border-bottom: 1px solid var(--line); cursor: pointer; }
+.lista-clientes li small { display: block; color: var(--muted); }
+.lista-clientes li:hover, .lista-clientes li:focus-visible, .lista-clientes li.activo { background: var(--bg); outline: none; }
+.lista-clientes li.vacio { cursor: default; color: var(--muted); text-align: center; }
+.lista-clientes li.vacio:hover { background: none; }
+dialog.modal-form { width: min(600px, calc(100vw - 24px)); max-height: none; color-scheme: light dark; }
+dialog.modal-form[open] { display: block; overflow: hidden; }
+.form-modal { display: flex; flex-direction: column; max-height: min(760px, calc(100vh - 24px)); }
+.modal-cuerpo { color-scheme: light dark; display: grid; gap: 14px; padding: 4px 20px 18px; overflow-y: auto; flex: 1; align-content: start; }
+.modal-cuerpo .fila2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.modal-cuerpo .seccion { margin: 8px 0 -4px; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.req { color: var(--bad); }
+input.invalido { border-color: var(--bad); }
+@media (max-width: 520px) { .modal-cuerpo .fila2 { grid-template-columns: 1fr; } }
+.grid-datos { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.grid-datos select, .grid-datos input { height: 40px; }
+.grid-datos select:disabled { opacity: .6; cursor: not-allowed; }
+.form-factura .form-footer { align-items: center; margin: 12px 0 0; }
+.form-factura .totales { min-width: 220px; }
+.form-factura .totales .total { color: var(--text); font-size: 1.1rem; font-weight: 700; border-top: 1px solid var(--line); margin-top: 0; padding-top: 10px; }
 /* ---------- Comprobante (modal) ---------- */
 .acciones-fila { display: flex; gap: 6px; justify-content: flex-end; }
 body.modal-abierto { overflow: hidden; }
@@ -132,7 +161,7 @@ body.modal-abierto { overflow: hidden; }
 .cp-pie { margin-top: 24px; padding-top: 12px; border-top: 1px dashed var(--line); font-size: .8rem; color: var(--muted); text-align: center; }
 .sello-anulada { position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%) rotate(-24deg); font-size: 5rem; font-weight: 900; letter-spacing: .1em; color: var(--bad); opacity: .16; border: 8px solid currentColor; padding: 0 24px; pointer-events: none; }
 
-/* ---------- Impresión / PDF: sólo se imprime el comprobante ---------- */
+/* ---------- Impresion / PDF: solo se imprime el comprobante ---------- */
 @media print {
     @page { size: A4; margin: 14mm; }
     :root { --bg: #fff; --card: #fff; --text: #000; --muted: #444; --line: #bbb; --ok: #000; --ok-bg: #fff; --bad: #b00; --bad-bg: #fff; }
@@ -145,71 +174,81 @@ body.modal-abierto { overflow: hidden; }
     .pill { border: 1px solid currentColor; }
     th, td { padding: 6px; }
     tr { break-inside: avoid; }
-    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    *, *::before, *::after { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 </style>
 </head>
 <body>
 <header class="topbar">
-    <h1>Módulo de Facturación</h1>
+    <h1>M&oacute;dulo de Facturaci&oacute;n</h1>
     <nav class="tabs" aria-label="Secciones">
         <button type="button" class="tab" data-vista="nueva" aria-selected="true">Nueva factura</button>
         <button type="button" class="tab" data-vista="lista" aria-selected="false">Comprobantes</button>
     </nav>
-    <span id="estadoApi" class="pill" title="Conexión con la API">Conectando…</span>
+    <span id="estadoApi" class="pill" title="Conexi&oacute;n con la API">Conectando&hellip;</span>
 </header>
 
 <main>
     <!-- ========== NUEVA FACTURA ========== -->
     <div id="vistaNueva" class="vista">
-        <form id="formFactura" class="card">
-            <h2>Nueva factura</h2>
+        <form id="formFactura" class="form-factura" novalidate>
+            <section class="card">
+                <h2>Datos de la factura</h2>
 
-            <div class="fila-cliente">
-                <label>Cliente
-                    <select id="clienteId" required><option value="">Cargando clientes…</option></select>
-                </label>
-                <button type="button" id="btnNuevoCliente" class="btn">+ Nuevo cliente</button>
-            </div>
-
-            <div id="panelCliente" class="panel-cliente" hidden>
-                <div class="grid">
-                    <label>Denominación * <input type="text" id="nDenominacion" placeholder="Razón social o nombre"></label>
-                    <label>CUIT <input type="text" id="nCuit" placeholder="20-12345678-9"></label>
-                    <label>Domicilio <input type="text" id="nDomicilio"></label>
+                <div class="fila-cliente">
+                    <div class="campo">
+                        <label for="clienteElegido">Cliente</label>
+                        <input type="text" id="clienteElegido" readonly placeholder="Ning&uacute;n cliente seleccionado">
+                        <input type="hidden" id="clienteId">
+                    </div>
+                    <button type="button" id="btnElegirCliente" class="btn primary">Elegir cliente</button>
+                    <button type="button" id="btnQuitarCliente" class="btn" hidden aria-label="Quitar cliente">Quitar</button>
                 </div>
-                <div class="actions">
-                    <button type="button" id="btnGuardarCliente" class="btn primary">Guardar cliente</button>
-                    <button type="button" id="btnCancelarCliente" class="btn">Cancelar</button>
-                </div>
-            </div>
 
-            <h2 style="margin-top:24px">Ítems</h2>
-            <div class="table-wrap">
-                <table id="tablaDetalles">
-                    <thead>
-                    <tr>
-                        <th>Artículo</th><th>Artículo ID</th><th>Cantidad</th><th>Precio unitario</th>
-                        <th class="num">Subtotal</th><th></th>
-                    </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
-            <p id="sinItems" class="muted">Todavía no agregaste ítems.</p>
-
-            <div class="form-footer">
-                <div class="acciones-items">
-                    <button type="button" id="btnCatalogo" class="btn primary">🛒 Elegir artículos</button>
-                    <button type="button" id="btnAgregarItem" class="btn">+ Agregar ítem manual</button>
+                <div class="grid grid-datos">
+                    <label>Tipo
+                        <select id="condicionIvaId" disabled><option value="">Eleg&iacute; un cliente</option></select>
+                    </label>
+                    <label>Punto de venta
+                        <select id="puntoVentaId"><option value="">Cargando&hellip;</option></select>
+                    </label>
+                    <label>Fecha de emisi&oacute;n
+                        <input type="date" id="fechaEmision" required>
+                    </label>
+                    <label>Moneda
+                        <select id="tipoMonedaId"><option value="1">Pesos (ARS)</option></select>
+                    </label>
                 </div>
-                <dl class="totales">
-                    <div><dt>Neto</dt><dd id="totNeto">$ 0,00</dd></div>
-                    <div><dt>IVA 21%</dt><dd id="totIva">$ 0,00</dd></div>
-                    <div class="total"><dt>Total</dt><dd id="totTotal">$ 0,00</dd></div>
-                </dl>
+            </section>
+
+            <section class="card">
+                <h2>&Iacute;tems</h2>
+                <div class="table-wrap">
+                    <table id="tablaDetalles">
+                        <thead>
+                        <tr>
+                            <th>Art&iacute;culo</th><th>C&oacute;digo</th><th>Cantidad</th><th>Precio unitario</th>
+                            <th class="num">Subtotal</th><th></th>
+                        </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+                <p id="sinItems" class="muted">Todav&iacute;a no agregaste &iacute;tems.</p>
+
+                <div class="form-footer">
+                    <div class="acciones-items">
+                        <button type="button" id="btnCatalogo" class="btn primary">&#128722; Elegir art&iacute;culos</button>
+                    </div>
+                    <dl class="totales">
+                        <div class="total"><dt>Total</dt><dd id="totTotal">$ 0,00</dd></div>
+                    </dl>
+                </div>
+            </section>
+
+            <div class="acciones-form">
+                <button type="submit" class="btn primary" id="btnGuardar">Guardar factura</button>
             </div>
-            <button type="submit" class="btn primary" id="btnGuardar">Guardar factura</button>
         </form>
     </div>
 
@@ -224,7 +263,7 @@ body.modal-abierto { overflow: hidden; }
         <section class="card" style="margin-top:20px">
             <h2>Buscar comprobantes</h2>
             <form id="formFiltros" class="grid">
-                <label>N.º de comprobante <input type="number" id="fId" min="1" placeholder="Ej: 12"></label>
+                <label>N.&ordm; de comprobante <input type="number" id="fId" min="1" placeholder="Ej: 12"></label>
                 <label>Cliente <input type="text" id="fCliente" placeholder="Nombre del cliente"></label>
                 <label>Estado
                     <select id="fEstado">
@@ -235,7 +274,7 @@ body.modal-abierto { overflow: hidden; }
                 </label>
                 <label>Desde <input type="date" id="fDesde"></label>
                 <label>Hasta <input type="date" id="fHasta"></label>
-                <label>Monto mínimo <input type="number" id="fMonto" min="0" step="0.01" placeholder="0,00"></label>
+                <label>Monto m&iacute;nimo <input type="number" id="fMonto" min="0" step="0.01" placeholder="0,00"></label>
                 <div class="actions">
                     <button type="submit" class="btn primary">Buscar</button>
                     <button type="button" id="btnLimpiar" class="btn">Limpiar</button>
@@ -249,7 +288,7 @@ body.modal-abierto { overflow: hidden; }
                 <table>
                     <thead>
                     <tr>
-                        <th>N.º</th><th>Fecha</th><th>Cliente</th><th>Estado</th>
+                        <th>N.&ordm;</th><th>Fecha</th><th>Cliente</th><th>Estado</th>
                         <th class="num">Importe</th><th></th>
                     </tr>
                     </thead>
@@ -261,23 +300,94 @@ body.modal-abierto { overflow: hidden; }
     </div>
 </main>
 
-<!-- ========== CATÁLOGO DE ARTÍCULOS (ventana emergente) ========== -->
+<!-- ========== ELEGIR CLIENTE ========== -->
+<dialog id="dlgClientes" class="modal modal-clientes" aria-labelledby="tituloClientes">
+    <div class="modal-head">
+        <h2 id="tituloClientes">Elegir cliente</h2>
+        <button type="button" class="btn sm" id="btnCerrarClientes" aria-label="Cerrar">&times;</button>
+    </div>
+    <div class="modal-busqueda fila-busqueda">
+        <input type="search" id="buscarCliente" placeholder="Buscar por nombre, CUIT o lista&hellip;" autocomplete="off">
+        <button type="button" id="btnNuevoCliente" class="btn primary">+ Nuevo cliente</button>
+    </div>
+    <ul id="listaClientes" class="modal-lista lista-clientes" role="listbox"></ul>
+</dialog>
+
+<!-- ========== NUEVO CLIENTE ========== -->
+<dialog id="dlgNuevoCliente" class="modal modal-form" aria-labelledby="tituloNuevoCliente">
+    <form id="formNuevoCliente" method="dialog" novalidate class="form-modal">
+        <div class="modal-head">
+            <h2 id="tituloNuevoCliente">Nuevo cliente</h2>
+            <button type="button" class="btn sm" id="btnCerrarNuevoCliente" aria-label="Cerrar">&times;</button>
+        </div>
+        <div class="modal-cuerpo">
+            <label><span>Denominaci&oacute;n <span class="req">*</span></span>
+                <input type="text" id="nDenominacion" placeholder="Raz&oacute;n social o nombre y apellido" required>
+            </label>
+            <div class="fila2">
+                <label>CUIT / CUIL <input type="text" id="nCuit" placeholder="20-12345678-9" inputmode="numeric" maxlength="13"></label>
+                <label>Condici&oacute;n frente al IVA
+                    <select id="nCondicionIvaId"><option value="">Sin especificar</option></select>
+                </label>
+            </div>
+
+            <h3 class="seccion">Contacto</h3>
+            <div class="fila2">
+                <label>Email <input type="email" id="nEmail" placeholder="cliente@ejemplo.com" autocomplete="off"></label>
+                <label>Tel&eacute;fono <input type="tel" id="nTelefono" placeholder="261 555-1234" autocomplete="off"></label>
+            </div>
+
+            <h3 class="seccion">Domicilio</h3>
+            <label>Direcci&oacute;n <input type="text" id="nDomicilio" placeholder="Calle y n&uacute;mero"></label>
+            <div class="fila2">
+                <label>Localidad <input type="text" id="nLocalidad"></label>
+                <label>Provincia
+                    <select id="nProvincia"><option value="">Sin especificar</option><option value="Buenos Aires">Buenos Aires</option><option value="CABA">CABA</option><option value="Catamarca">Catamarca</option><option value="Chaco">Chaco</option><option value="Chubut">Chubut</option><option value="Córdoba">Córdoba</option><option value="Corrientes">Corrientes</option><option value="Entre Ríos">Entre Ríos</option><option value="Formosa">Formosa</option><option value="Jujuy">Jujuy</option><option value="La Pampa">La Pampa</option><option value="La Rioja">La Rioja</option><option value="Mendoza">Mendoza</option><option value="Misiones">Misiones</option><option value="Neuquén">Neuquén</option><option value="Río Negro">Río Negro</option><option value="Salta">Salta</option><option value="San Juan">San Juan</option><option value="San Luis">San Luis</option><option value="Santa Cruz">Santa Cruz</option><option value="Santa Fe">Santa Fe</option><option value="Santiago del Estero">Santiago del Estero</option><option value="Tierra del Fuego">Tierra del Fuego</option><option value="Tucumán">Tucumán</option></select>
+                </label>
+            </div>
+            <div class="fila2">
+                <label>C&oacute;digo postal <input type="text" id="nCodigoPostal" placeholder="5500" maxlength="8"></label>
+                <span></span>
+            </div>
+
+            <h3 class="seccion">Otros</h3>
+            <label>Lista de precios
+                <select id="nListaPrecioId"><option value="">Sin lista</option></select>
+            </label>
+            <label>Observaciones
+                <input type="text" id="nObservaciones" placeholder="Notas internas (opcional)" maxlength="500">
+            </label>
+        </div>
+        <div class="modal-foot">
+            <span class="resumen"><span class="req">*</span> Campo obligatorio</span>
+            <div class="actions">
+                <button type="button" id="btnCancelarCliente" class="btn">Cancelar</button>
+                <button type="submit" id="btnGuardarCliente" class="btn primary">Guardar cliente</button>
+            </div>
+        </div>
+    </form>
+</dialog>
+
+<!-- ========== CATÁLOGO DE ARTÍCULOS ========== -->
 <dialog id="dlgCatalogo" class="modal" aria-labelledby="tituloCatalogo">
     <div class="modal-head">
-        <h2 id="tituloCatalogo">Artículos</h2>
-        <button type="button" class="btn sm" id="btnCerrarCatalogo" aria-label="Cerrar">✕</button>
+        <h2 id="tituloCatalogo">Art&iacute;culos</h2>
+        <button type="button" class="btn sm" id="btnCerrarCatalogo" aria-label="Cerrar">&times;</button>
     </div>
     <div class="modal-busqueda">
-        <input type="search" id="buscarArticulo" placeholder="Buscar: fideos, arroz, agua…" autocomplete="off">
+        <select id="listaCatalogoId" aria-label="Lista de precios"><option value="">Todas las listas</option></select>
+        <button type="button" class="btn sm" id="btnAgregarListaCompleta">+ Agregar lista completa</button>
+                <input type="search" id="buscarArticulo" placeholder="Buscar: fideos, arroz, agua&hellip;" autocomplete="off">
     </div>
     <ul id="listaArticulos" class="modal-lista"></ul>
     <div class="modal-foot">
-        <span class="resumen" id="resumenCarrito">Carrito vacío</span>
+        <span class="resumen" id="resumenCarrito">Carrito vac&iacute;o</span>
         <button type="button" class="btn primary" id="btnListoCatalogo">Listo</button>
     </div>
 </dialog>
 
 <div id="toasts" aria-live="polite"></div>
+
 <!-- ========== MODAL COMPROBANTE ========== -->
 <div id="modalComprobante" class="modal-cp" role="dialog" aria-modal="true" aria-labelledby="tituloComprobante" hidden>
     <div class="modal-caja">
@@ -292,6 +402,6 @@ body.modal-abierto { overflow: hidden; }
     </div>
 </div>
 
-<script type="module" src="dist/app.js?v=3"></script>
+<script type="module" src="dist/app.js?v=8"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ public class FacturaComprobanteDTO {
 
     private Long id;
     private Long numero;
+    private String tipoComprobante;
     private Integer puntoVentaNumero;
     private String puntoVentaDomicilio;
     private LocalDateTime fechaEmision;

@@ -1,15 +1,37 @@
 import { FacturaService } from './services/factura.service.js';
-const IVA = 0.21; // mismo porcentaje que usa FacturaServicio en el backend
+const IVA = 0.21;
+// Muestra un CUIT/CUIL como XX-XXXXXXXX-X (si no tiene 11 digitos lo deja como esta).
+function formatearCuit(valor) {
+    if (!valor)
+        return '';
+    const d = valor.replace(/\D/g, '');
+    if (d.length !== 11)
+        return valor;
+    return `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}`;
+}
+// Mascara mientras se escribe: 20123 -> 20-123, 201234567 -> 20-1234567, etc.
+function mascaraCuit(valor) {
+    const d = valor.replace(/\D/g, '').slice(0, 11);
+    if (d.length <= 2)
+        return d;
+    if (d.length <= 10)
+        return `${d.slice(0, 2)}-${d.slice(2)}`;
+    return `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}`;
+}
 const service = new FacturaService();
 const moneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' });
 let items = [];
 let catalogo = [];
-const cantidadesModal = new Map(); // cantidad elegida en el catálogo antes de agregar
-let facturas = []; // modo servidor: solo la página actual; modo local: todas
+let listasPrecios = [];
+let puntosVenta = [];
+let condicionesIva = [];
+let clientesCombo = [];
+let clienteSel = null;
+let itemActivoCombo = -1;
+const cantidadesModal = new Map();
+let facturas = [];
 const POR_PAGINA = 10;
 let pagina = 1;
-// Paginación en el servidor: el backend recibe page/size y devuelve solo la página pedida.
-// Si el backend todavía devuelve un array completo, se pagina en el navegador (modo local).
 let modoServidor = false;
 let totalFacturas = 0;
 let totalPaginas = 1;
@@ -27,7 +49,6 @@ function toast(msg, tipo = '') {
     setTimeout(() => el.remove(), 4000);
 }
 const msgError = (e) => (e instanceof Error ? e.message : 'Error inesperado');
-// ---------- Listado ----------
 function leerFiltros() {
     const desde = $('fDesde').value;
     const hasta = $('fHasta').value;
@@ -44,7 +65,6 @@ function leerFiltros() {
 function filaMensaje(texto) {
     $('tablaFacturasBody').innerHTML = `<tr><td colspan="6" class="vacio">${esc(texto)}</td></tr>`;
 }
-// Solo modo local (backend viejo que devuelve todo): filtra por N.º y cliente sobre lo ya cargado
 function filtrarLocal() {
     const id = $('fId').value.trim();
     const cliente = $('fCliente').value.trim().toLowerCase();
@@ -53,7 +73,6 @@ function filtrarLocal() {
 }
 function renderResumen(lista) {
     if (modoServidor) {
-        // Los totales deben salir de TODOS los resultados filtrados, no solo de la página visible
         $('statCantidad').textContent = String(totalFacturas);
         $('statAnuladas').textContent = resumen ? String(resumen.anuladas) : '—';
         $('statTotal').textContent = resumen ? moneda.format(resumen.importeVigente) : '—';
@@ -142,7 +161,6 @@ async function cargarFacturas(resetPagina = true) {
             totalFacturas = resp.totalElements;
             totalPaginas = Math.max(1, resp.totalPages);
             resumen = resp.resumen ?? null;
-            // Si la página pedida ya no existe (p. ej. se anuló la última), volver a la última válida
             if (pagina > totalPaginas) {
                 pagina = totalPaginas;
                 return cargarFacturas(false);
@@ -178,7 +196,6 @@ async function anularFactura(id) {
         toast(msgError(e), 'error');
     }
 }
-// ---------- Ver / imprimir comprobante ----------
 let comprobanteActual = null;
 let focoPrevio = null;
 const pad = (n, largo) => String(n ?? 0).padStart(largo, '0');
@@ -186,6 +203,8 @@ const fechaAR = (iso) => iso ? new Date(iso).toLocaleDateString('es-AR') : 'N/D'
 const numeroComprobante = (c) => `${pad(c.puntoVentaNumero ?? 1, 4)}-${pad(c.id, 8)}`;
 function htmlComprobante(c) {
     const anulada = c.estado === 'ANULADA';
+    const letra = c.tipoComprobante === 'A' ? 'A' : 'B';
+    const discriminaIva = letra === 'A';
     const filas = c.items.length
         ? c.items.map(it => `<tr>
             <td>${esc(it.codigo ?? it.articuloId ?? '')}</td>
@@ -202,7 +221,7 @@ function htmlComprobante(c) {
             <strong class="cp-razon">Módulo de Facturación</strong>
             ${c.puntoVentaDomicilio ? `<span>${esc(c.puntoVentaDomicilio)}</span>` : ''}
         </div>
-        <div class="cp-letra" aria-label="Tipo de comprobante">B</div>
+        <div class="cp-letra" aria-label="Tipo de comprobante">${letra}</div>
         <div class="cp-datos">
             <strong>FACTURA</strong>
             <span>N.º ${numeroComprobante(c)}</span>
@@ -213,7 +232,7 @@ function htmlComprobante(c) {
 
     <section class="cp-cliente">
         <div><span>Cliente</span><strong>${esc(c.clienteDenominacion ?? 'N/D')}</strong></div>
-        <div><span>CUIT</span><strong>${esc(c.clienteCuit || '—')}</strong></div>
+        <div><span>CUIT</span><strong>${esc(formatearCuit(c.clienteCuit) || '—')}</strong></div>
         <div><span>Domicilio</span><strong>${esc(c.clienteDomicilio || '—')}</strong></div>
         <div><span>Condición IVA</span><strong>${esc(c.condicionIva || '—')}</strong></div>
         <div><span>Moneda</span><strong>${esc(c.moneda || 'ARS')}</strong></div>
@@ -225,8 +244,8 @@ function htmlComprobante(c) {
     </table>
 
     <dl class="totales cp-totales">
-        <div><dt>Neto gravado</dt><dd>${moneda.format(c.importeNeto)}</dd></div>
-        <div><dt>IVA 21%</dt><dd>${moneda.format(c.importeIva)}</dd></div>
+        <div><dt>${discriminaIva ? 'Neto gravado' : 'Subtotal'}</dt><dd>${moneda.format(c.importeNeto)}</dd></div>
+        ${discriminaIva ? `<div><dt>IVA 21%</dt><dd>${moneda.format(c.importeIva)}</dd></div>` : ''}
         <div class="total"><dt>Total</dt><dd>${moneda.format(c.importeTotal)}</dd></div>
     </dl>
 
@@ -263,63 +282,237 @@ async function abrirComprobante(id, imprimir = false) {
         toast(msgError(e), 'error');
     }
 }
-// Usa el diálogo de impresión del navegador: ahí se elige la impresora o "Guardar como PDF".
-// El CSS @media print deja visible sólo el comprobante.
 function imprimirComprobante() {
     if (!comprobanteActual)
         return;
     const tituloOriginal = document.title;
-    document.title = `Factura-${numeroComprobante(comprobanteActual)}`; // nombre sugerido del PDF
+    document.title = `Factura-${numeroComprobante(comprobanteActual)}`;
     window.addEventListener('afterprint', () => { document.title = tituloOriginal; }, { once: true });
     window.print();
 }
-// ---------- Alta de factura ----------
-async function cargarClientes(seleccionarId) {
-    const select = $('clienteId');
+// Las 4 condiciones frente al IVA principales. Si falta alguna en la base, se crea desde acá.
+const CONDICIONES_IVA_BASE = [
+    { clave: 'responsable inscripto', nombre: 'IVA Responsable Inscripto' },
+    { clave: 'monotribut', nombre: 'Responsable Monotributo' },
+    { clave: 'exento', nombre: 'IVA Sujeto Exento' },
+    { clave: 'consumidor final', nombre: 'Consumidor Final' },
+];
+async function asegurarCondicionesIva(actuales) {
+    const lista = [...actuales];
+    for (const base of CONDICIONES_IVA_BASE) {
+        if (lista.some(ci => ci.denominacion?.toLowerCase().includes(base.clave)))
+            continue;
+        try {
+            lista.push(await service.crearCondicionIva(base.nombre));
+        }
+        catch { /* se reintenta en la próxima carga */ }
+    }
+    // Orden fijo: primero las 4 base (en ese orden) y después cualquier otra que exista.
+    const rank = (ci) => {
+        const i = CONDICIONES_IVA_BASE.findIndex(b => ci.denominacion?.toLowerCase().includes(b.clave));
+        return i === -1 ? 99 : i;
+    };
+    return lista.sort((a, b) => rank(a) - rank(b));
+}
+async function cargarParametros() {
+    const selPv = $('puntoVentaId');
+    const selIva = $('condicionIvaId');
+    const selNuevaLista = $('nListaPrecioId');
     try {
-        const clientes = await service.obtenerClientes();
-        select.innerHTML = '<option value="">Seleccioná un cliente…</option>' + clientes.map(c => `<option value="${c.id}">${esc(c.denominacion)}${c.cuit ? ' — ' + esc(c.cuit) : ''}</option>`).join('');
-        if (seleccionarId)
-            select.value = String(seleccionarId);
+        [puntosVenta, condicionesIva, listasPrecios] = await Promise.all([
+            service.obtenerPuntosVenta(),
+            service.obtenerCondicionesIva(),
+            service.obtenerListasPrecios(),
+        ]);
+        condicionesIva = await asegurarCondicionesIva(condicionesIva);
+        selPv.innerHTML = puntosVenta.length
+            ? puntosVenta.map(pv => {
+                const detalle = pv.descripcion || pv.domicilioComercial || '';
+                return `<option value="${pv.id}">${esc(String(pv.numero).padStart(4, '0'))}${detalle ? ' – ' + esc(detalle) : ''}</option>`;
+            }).join('')
+            : '<option value="">Sin puntos de venta</option>';
+        actualizarTipo();
+        $('nCondicionIvaId').innerHTML = '<option value="">Sin especificar</option>' +
+            condicionesIva.map(ci => `<option value="${ci.id}">${esc(ci.denominacion)}</option>`).join('');
+        const optsLista = listasPrecios.filter(lp => !["LP-LACTEOS", "LP-BEBIDAS"].includes(lp.codigo ?? "")).map(lp => `<option value="${lp.id}">${esc(lp.denominacion)}</option>`).join('');
+        selNuevaLista.innerHTML = '<option value="">Sin lista</option>' + optsLista;
         marcarApi(true);
     }
     catch (e) {
-        select.innerHTML = '<option value="">No se pudieron cargar los clientes</option>';
+        selPv.innerHTML = '<option value="">Error al cargar puntos de venta</option>';
+        selIva.innerHTML = '<option value="">Error al cargar</option>';
         marcarApi(false);
         toast(msgError(e), 'error');
     }
 }
-function panelCliente(abrir) {
-    $('panelCliente').hidden = !abrir;
-    if (abrir)
-        $('nDenominacion').focus();
-    else
-        ['nDenominacion', 'nCuit', 'nDomicilio'].forEach(id => $(id).value = '');
+// El tipo de comprobante (A/B) lo decide el servidor según la condición de IVA; se replica acá solo para mostrarlo.
+const letraComprobante = (ci) => /responsable|monotributo/i.test(ci.denominacion) ? 'A' : 'B';
+// "Tipo": queda deshabilitado hasta elegir un cliente y entonces ofrece las condiciones de IVA.
+function actualizarTipo() {
+    const sel = $('condicionIvaId');
+    if (!clienteSel) {
+        sel.innerHTML = '<option value="">Elegí un cliente</option>';
+        sel.disabled = true;
+        return;
+    }
+    sel.innerHTML = condicionesIva.length
+        ? condicionesIva.map(ci => `<option value="${ci.id}">${letraComprobante(ci)} – ${esc(ci.denominacion)}</option>`).join('')
+        : '<option value="">Sin condiciones IVA</option>';
+    if (clienteSel.condicionIva)
+        sel.value = String(clienteSel.condicionIva.id);
+    sel.disabled = false;
 }
-async function guardarCliente() {
-    const denominacion = $('nDenominacion').value.trim();
-    if (!denominacion)
+function seleccionarCliente(c) {
+    clienteSel = c;
+    $('clienteId').value = c ? String(c.id) : '';
+    $('clienteElegido').value = c
+        ? [c.denominacion, formatearCuit(c.cuit)].filter(Boolean).join(' · ') : '';
+    $('btnQuitarCliente').hidden = !c;
+    $('btnElegirCliente').textContent = c ? 'Cambiar cliente' : 'Elegir cliente';
+    actualizarTipo();
+}
+// ---------- Ventana: elegir cliente ----------
+function abrirDlgClientes() {
+    const dlg = $('dlgClientes');
+    $('buscarCliente').value = '';
+    if (!dlg.open)
+        dlg.showModal();
+    cargarClientes();
+    $('buscarCliente').focus();
+}
+function cerrarDlgClientes() {
+    const dlg = $('dlgClientes');
+    if (dlg.open)
+        dlg.close();
+}
+function renderClientes(mensaje) {
+    const ul = $('listaClientes');
+    itemActivoCombo = -1;
+    if (mensaje || clientesCombo.length === 0) {
+        ul.innerHTML = `<li class="vacio">${esc(mensaje ?? 'No se encontraron clientes.')}</li>`;
+        return;
+    }
+    ul.innerHTML = clientesCombo.map(c => {
+        const detalle = [formatearCuit(c.cuit), c.condicionIva?.denominacion, c.listaPrecio?.denominacion].filter(Boolean).map(esc).join(' · ');
+        return `<li role="option" tabindex="0" data-cli="${c.id}">${esc(c.denominacion)}${detalle ? `<small>${detalle}</small>` : ''}</li>`;
+    }).join('');
+}
+async function cargarClientes() {
+    const q = $('buscarCliente').value.trim() || undefined;
+    try {
+        clientesCombo = await service.obtenerClientes(q);
+        renderClientes();
+        marcarApi(true);
+    }
+    catch (e) {
+        clientesCombo = [];
+        renderClientes('No se pudieron cargar los clientes.');
+        marcarApi(false);
+        toast(msgError(e), 'error');
+    }
+}
+function elegirClienteDeLista(li) {
+    if (!li)
+        return;
+    const c = clientesCombo.find(x => x.id === Number(li.dataset.cli));
+    if (!c)
+        return;
+    seleccionarCliente(c);
+    cerrarDlgClientes();
+}
+// ---------- Ventana: nuevo cliente ----------
+const CAMPOS_NUEVO_CLIENTE = [
+    'nDenominacion', 'nCuit', 'nCondicionIvaId', 'nEmail', 'nTelefono', 'nDomicilio',
+    'nLocalidad', 'nProvincia', 'nCodigoPostal', 'nListaPrecioId', 'nObservaciones',
+];
+function abrirDlgNuevoCliente() {
+    CAMPOS_NUEVO_CLIENTE.forEach(id => {
+        const el = $(id);
+        el.value = '';
+        el.classList.remove('invalido');
+    });
+    const dlg = $('dlgNuevoCliente');
+    if (!dlg.open)
+        dlg.showModal();
+    $('nDenominacion').focus();
+}
+function cerrarDlgNuevoCliente() {
+    const dlg = $('dlgNuevoCliente');
+    if (dlg.open)
+        dlg.close();
+}
+// Valida CUIT/CUIL (11 digitos, con o sin guiones) con su digito verificador.
+function cuitValido(valor) {
+    const d = valor.replace(/\D/g, '');
+    if (d.length !== 11)
+        return false;
+    const pesos = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
+    const suma = pesos.reduce((acc, p, i) => acc + p * Number(d[i]), 0);
+    let dv = 11 - (suma % 11);
+    if (dv === 11)
+        dv = 0;
+    if (dv === 10)
+        return false;
+    return dv === Number(d[10]);
+}
+async function guardarCliente(e) {
+    e?.preventDefault();
+    const val = (id) => $(id).value.trim();
+    const marcar = (id, mal) => $(id).classList.toggle('invalido', mal);
+    const denominacion = val('nDenominacion');
+    const cuit = val('nCuit');
+    const email = val('nEmail');
+    marcar('nDenominacion', !denominacion);
+    if (!denominacion) {
+        $('nDenominacion').focus();
         return toast('La denominación del cliente es obligatoria.', 'error');
+    }
+    // El CUIT/CUIL debe tener 11 digitos; si el digito verificador no coincide solo se advierte.
+    const cuitDigitos = cuit.replace(/\D/g, '');
+    const cuitMal = !!cuit && cuitDigitos.length !== 11;
+    marcar('nCuit', cuitMal);
+    if (cuitMal) {
+        $('nCuit').focus();
+        return toast('El CUIT/CUIL debe tener 11 dígitos.', 'error');
+    }
+    if (cuit && !cuitValido(cuit))
+        toast('Aviso: el dígito verificador del CUIT/CUIL no coincide. Se guarda igual.');
+    const emailMal = !!email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    marcar('nEmail', emailMal);
+    if (emailMal) {
+        $('nEmail').focus();
+        return toast('El email no tiene un formato válido.', 'error');
+    }
+    const ivaVal = val('nCondicionIvaId');
+    const listaVal = val('nListaPrecioId');
     const btn = $('btnGuardarCliente');
     btn.disabled = true;
     try {
         const c = await service.crearCliente({
             denominacion,
-            cuit: $('nCuit').value.trim() || undefined,
-            domicilio: $('nDomicilio').value.trim() || undefined,
+            cuit: cuit ? formatearCuit(cuit) : undefined,
+            email: email || undefined,
+            telefono: val('nTelefono') || undefined,
+            domicilio: val('nDomicilio') || undefined,
+            localidad: val('nLocalidad') || undefined,
+            provincia: val('nProvincia') || undefined,
+            codigoPostal: val('nCodigoPostal') || undefined,
+            observaciones: val('nObservaciones') || undefined,
+            condicionIva: ivaVal ? { id: Number(ivaVal) } : null,
+            listaPrecio: listaVal ? { id: Number(listaVal) } : null,
         });
-        await cargarClientes(c.id);
-        panelCliente(false);
+        seleccionarCliente(c);
+        cerrarDlgNuevoCliente();
+        cerrarDlgClientes();
         toast(`Cliente "${c.denominacion}" creado y seleccionado.`, 'exito');
     }
-    catch (e) {
-        toast(msgError(e), 'error');
+    catch (err) {
+        toast(msgError(err), 'error');
     }
     finally {
         btn.disabled = false;
     }
 }
-// ---------- Pestañas ----------
 function mostrarVista(vista) {
     $('vistaNueva').hidden = vista !== 'nueva';
     $('vistaLista').hidden = vista !== 'lista';
@@ -332,9 +525,9 @@ function renderItems() {
     $('tablaDetalles').hidden = items.length === 0;
     document.querySelector('#tablaDetalles tbody').innerHTML = items.map((it, i) => `<tr data-i="${i}">
         <td class="nombre-art" data-nombre></td>
-        <td><input type="number" data-campo="articuloId" min="1" step="1" value="${it.articuloId}" required></td>
+        <td>${esc(it.codigo)}</td>
         <td><input type="number" data-campo="cantidad" min="1" step="1" value="${it.cantidad}" required></td>
-        <td><input type="number" data-campo="precioUnitario" min="0" step="0.01" value="${it.precioUnitario}" required></td>
+        <td>${moneda.format(it.precioUnitario)}</td>
         <td class="num" data-subtotal></td>
         <td class="num"><button type="button" class="btn sm danger" data-quitar title="Quitar ítem" aria-label="Quitar ítem">✕</button></td>
     </tr>`).join('');
@@ -347,20 +540,42 @@ function actualizarTotales() {
         const sub = (it.cantidad || 0) * (it.precioUnitario || 0);
         neto += sub;
         tr.querySelector('[data-subtotal]').textContent = moneda.format(sub);
-        const art = catalogo.find(a => a.id === it.articuloId);
         const celdaNombre = tr.querySelector('[data-nombre]');
-        celdaNombre.textContent = art ? art.denominacion : '—';
-        celdaNombre.classList.toggle('sin', !art);
+        celdaNombre.textContent = it.denominacion || '—';
+        celdaNombre.classList.toggle('sin', !it.denominacion);
     });
-    $('totNeto').textContent = moneda.format(neto);
-    $('totIva').textContent = moneda.format(neto * IVA);
     $('totTotal').textContent = moneda.format(neto * (1 + IVA));
     renderResumenCarrito(neto);
 }
-// ---------- Catálogo de artículos (ventana emergente tipo carrito) ----------
+function getListaCatalogoId() {
+    const sel = document.getElementById('listaCatalogoId');
+    if (sel && sel.value)
+        return Number(sel.value);
+    return undefined;
+}
+function poblarSelectListaCatalogo() {
+    const sel = document.getElementById('listaCatalogoId');
+    if (!sel)
+        return;
+    const actual = sel.value;
+    sel.innerHTML = '<option value="">Todas las listas</option>' +
+        listasPrecios.filter(lp => ["LP-LACTEOS", "LP-BEBIDAS"].includes(lp.codigo ?? "")).map(lp => `<option value="${lp.id}">${esc(lp.denominacion)}</option>`).join('');
+    if (actual && [...sel.options].some(o => o.value === actual)) {
+        sel.value = actual;
+    }
+    if (!sel.dataset.boundChange) {
+        sel.dataset.boundChange = '1';
+        sel.addEventListener('change', async () => {
+            $('listaArticulos').innerHTML = '<li class="vacio" style="padding:24px 20px">Cargando artículos…</li>';
+            await cargarCatalogo();
+            renderCatalogo();
+            sincronizarBotonListaCompleta();
+        });
+    }
+}
 async function cargarCatalogo() {
     try {
-        catalogo = await service.obtenerArticulos();
+        catalogo = await service.obtenerArticulos(getListaCatalogoId());
         marcarApi(true);
         return true;
     }
@@ -395,7 +610,7 @@ function renderCatalogo() {
     }
     $('listaArticulos').innerHTML = lista.map(a => {
         const cant = cantidadesModal.get(a.id) ?? 1;
-        const enCarrito = items.find(it => it.articuloId === a.id)?.cantidad ?? 0;
+        const enCarrito = items.find(it => it.listaPrecioArticuloId === a.listaPrecioArticuloId)?.cantidad ?? 0;
         return `<li class="art" data-art="${a.id}">
             <div class="art-info">
                 <div class="art-nombre" title="${esc(a.denominacion)}">${esc(a.denominacion)}</div>
@@ -414,47 +629,117 @@ function renderCatalogo() {
         </li>`;
     }).join('');
 }
+function sincronizarBotonListaCompleta() {
+    const btn = document.getElementById('btnAgregarListaCompleta');
+    const sel = document.getElementById('listaCatalogoId');
+    if (!btn || !sel)
+        return;
+    const tieneLista = Boolean(sel.value);
+    btn.disabled = !tieneLista;
+    const nombre = tieneLista ? sel.options[sel.selectedIndex]?.textContent?.trim() : '';
+    btn.textContent = tieneLista ? `+ Agregar ${nombre} completa` : '+ Agregar lista completa';
+}
+function agregarListaCompleta() {
+    const sel = document.getElementById('listaCatalogoId');
+    if (!sel || !sel.value) {
+        toast('Elegí una lista (por ejemplo Lácteos o Bebidas) para agregarla completa.', 'error');
+        return;
+    }
+    if (!Array.isArray(catalogo) || catalogo.length === 0) {
+        toast('Esta lista no tiene artículos cargados.', 'error');
+        return;
+    }
+    const nombreLista = sel.options[sel.selectedIndex]?.textContent?.trim() || 'lista';
+    for (const art of catalogo) {
+        if (art.listaPrecioArticuloId == null)
+            continue;
+        const cant = cantidadesModal.get(art.id) ?? 1;
+        const existente = items.find(it => it.listaPrecioArticuloId === art.listaPrecioArticuloId);
+        if (existente) {
+            existente.cantidad += cant;
+            existente.precioUnitario = art.precio;
+        }
+        else {
+            items.push(itemDesdeArticulo(art, cant));
+        }
+        cantidadesModal.set(art.id, 1);
+    }
+    renderItems();
+    renderCatalogo();
+    renderResumenCarrito();
+    toast(`Se agregó la lista "${nombreLista}" completa (${catalogo.length} artículos).`, 'exito');
+}
+function itemDesdeArticulo(art, cantidad) {
+    return {
+        listaPrecioArticuloId: art.listaPrecioArticuloId,
+        articuloId: art.id,
+        codigo: art.codigo,
+        denominacion: art.denominacion,
+        cantidad,
+        precioUnitario: art.precio,
+    };
+}
 function agregarAlCarrito(art, cantidad) {
-    const existente = items.find(it => it.articuloId === art.id);
+    if (art.listaPrecioArticuloId == null) {
+        toast(`"${art.denominacion}" no tiene precio en ninguna lista, no se puede facturar.`, 'error');
+        return;
+    }
+    const existente = items.find(it => it.listaPrecioArticuloId === art.listaPrecioArticuloId);
     if (existente)
         existente.cantidad += cantidad;
     else
-        items.push({ articuloId: art.id, cantidad, precioUnitario: art.precio });
+        items.push(itemDesdeArticulo(art, cantidad));
     cantidadesModal.set(art.id, 1);
     renderItems();
     renderCatalogo();
     toast(`${cantidad} × ${art.denominacion} agregado al carrito.`, 'exito');
 }
 async function abrirCatalogo() {
+    poblarSelectListaCatalogo();
+    sincronizarBotonListaCompleta();
     const dlg = $('dlgCatalogo');
     $('buscarArticulo').value = '';
     cantidadesModal.clear();
     dlg.showModal();
-    if (catalogo.length === 0) {
-        $('listaArticulos').innerHTML = '<li class="vacio" style="padding:24px 20px">Cargando artículos…</li>';
-        await cargarCatalogo();
-        actualizarTotales(); // ahora se pueden mostrar los nombres en la tabla
-    }
+    $('listaArticulos').innerHTML = '<li class="vacio" style="padding:24px 20px">Cargando artículos…</li>';
+    await cargarCatalogo();
+    actualizarTotales();
     renderCatalogo();
     renderResumenCarrito();
     $('buscarArticulo').focus();
 }
+function hoyLocal() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 async function guardarFactura(e) {
     e.preventDefault();
+    if (!clienteSel)
+        return toast('Elegí un cliente.', 'error');
+    const fecha = $('fechaEmision').value;
+    if (!fecha)
+        return toast('Indicá la fecha de emisión.', 'error');
     if (items.length === 0)
         return toast('Agregá al menos un ítem.', 'error');
+    const pvVal = $('puntoVentaId').value;
+    const ivaVal = $('condicionIvaId').value;
     const btn = $('btnGuardar');
     btn.disabled = true;
     try {
         const f = await service.crearFactura({
-            clienteId: Number($('clienteId').value),
-            fechaEmision: `${new Date().toISOString().split('T')[0]}T00:00:00`,
+            clienteId: clienteSel.id,
+            puntoVentaId: pvVal ? Number(pvVal) : undefined,
+            condicionIvaId: ivaVal ? Number(ivaVal) : undefined,
+            tipoMonedaId: Number($('tipoMonedaId').value) || 1,
+            fechaEmision: `${fecha}T00:00:00`,
             estado: 'EMITIDA',
-            detalles: items,
+            detalles: items.map(it => ({ listaPrecioArticuloId: it.listaPrecioArticuloId, cantidad: it.cantidad })),
         });
         toast(`Factura #${f.id} creada por ${moneda.format(f.importeTotal)}.`, 'exito');
         items = [];
         $('formFactura').reset();
+        seleccionarCliente(null);
+        $('fechaEmision').value = hoyLocal();
         renderItems();
         cargarFacturas();
     }
@@ -465,12 +750,10 @@ async function guardarFactura(e) {
         btn.disabled = false;
     }
 }
-// ---------- Eventos ----------
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('.tab').forEach(t => t.addEventListener('click', () => mostrarVista(t.dataset.vista)));
     $('formFiltros').addEventListener('submit', e => { e.preventDefault(); cargarFacturas(); });
     $('btnLimpiar').addEventListener('click', () => { $('formFiltros').reset(); cargarFacturas(); });
-    // N.º y cliente: en modo servidor se piden al backend (con retardo para no hacer una consulta por tecla)
     ['fId', 'fCliente'].forEach(id => $(id).addEventListener('input', () => {
         if (!modoServidor) {
             pagina = 1;
@@ -490,10 +773,53 @@ document.addEventListener('DOMContentLoaded', () => {
         else
             renderFacturas();
     });
-    $('btnNuevoCliente').addEventListener('click', () => panelCliente(!!$('panelCliente').hidden));
-    $('btnCancelarCliente').addEventListener('click', () => panelCliente(false));
-    $('btnGuardarCliente').addEventListener('click', guardarCliente);
-    // Delegación: un solo listener para todos los botones "Anular"
+    // CUIT/CUIL con guiones automáticos mientras se escribe en "Nuevo cliente"
+    const inputNCuit = $('nCuit');
+    inputNCuit.addEventListener('input', () => { inputNCuit.value = mascaraCuit(inputNCuit.value); });
+    // Ventana de selección de cliente
+    $('btnElegirCliente').addEventListener('click', abrirDlgClientes);
+    $('clienteElegido').addEventListener('click', abrirDlgClientes);
+    $('btnQuitarCliente').addEventListener('click', () => seleccionarCliente(null));
+    $('btnCerrarClientes').addEventListener('click', cerrarDlgClientes);
+    let timerCliente;
+    const inputCliente = $('buscarCliente');
+    inputCliente.addEventListener('input', () => {
+        clearTimeout(timerCliente);
+        timerCliente = window.setTimeout(() => cargarClientes(), 250);
+    });
+    inputCliente.addEventListener('keydown', e => {
+        const lis = [...$('listaClientes').querySelectorAll('[data-cli]')];
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            if (!lis.length)
+                return;
+            itemActivoCombo = (itemActivoCombo + (e.key === 'ArrowDown' ? 1 : -1) + lis.length) % lis.length;
+            lis.forEach((li, i) => li.classList.toggle('activo', i === itemActivoCombo));
+            lis[itemActivoCombo].scrollIntoView({ block: 'nearest' });
+        }
+        else if (e.key === 'Enter') {
+            e.preventDefault();
+            elegirClienteDeLista(lis[itemActivoCombo >= 0 ? itemActivoCombo : 0] ?? null);
+        }
+    });
+    $('listaClientes').addEventListener('click', e => elegirClienteDeLista(e.target.closest('[data-cli]')));
+    $('listaClientes').addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            elegirClienteDeLista(e.target.closest('[data-cli]'));
+        }
+    });
+    // Clic en el fondo oscuro cierra la ventana
+    ['dlgClientes', 'dlgNuevoCliente'].forEach(id => {
+        const dlg = $(id);
+        dlg.addEventListener('mousedown', e => { if (e.target === dlg)
+            dlg.close(); });
+    });
+    // Ventana de nuevo cliente
+    $('btnNuevoCliente').addEventListener('click', abrirDlgNuevoCliente);
+    $('btnCerrarNuevoCliente').addEventListener('click', cerrarDlgNuevoCliente);
+    $('btnCancelarCliente').addEventListener('click', cerrarDlgNuevoCliente);
+    $('formNuevoCliente').addEventListener('submit', guardarCliente);
     $('tablaFacturasBody').addEventListener('click', e => {
         const t = e.target;
         const anular = t.closest('[data-anular]');
@@ -506,30 +832,24 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (pdf)
             abrirComprobante(Number(pdf.dataset.imprimir), true);
     });
-    // Modal del comprobante
     $('btnImprimir').addEventListener('click', imprimirComprobante);
     $('btnCerrarComprobante').addEventListener('click', cerrarComprobante);
     $('modalComprobante').addEventListener('click', e => {
         if (e.target === e.currentTarget)
-            cerrarComprobante(); // clic en el fondo oscuro
+            cerrarComprobante();
     });
     document.addEventListener('keydown', e => {
         if (e.key === 'Escape' && !$('modalComprobante').hidden)
             cerrarComprobante();
     });
-    $('btnAgregarItem').addEventListener('click', () => {
-        items.push({ articuloId: 1, cantidad: 1, precioUnitario: 0 });
-        renderItems();
-    });
     const tbodyItems = document.querySelector('#tablaDetalles tbody');
     tbodyItems.addEventListener('input', e => {
         const input = e.target;
         const tr = input.closest('tr');
-        const campo = input.dataset.campo;
-        if (!tr || !campo)
+        if (!tr || input.dataset.campo !== 'cantidad')
             return;
-        items[Number(tr.dataset.i)][campo] = parseFloat(input.value) || 0;
-        actualizarTotales(); // no re-renderiza las filas, así no se pierde el foco
+        items[Number(tr.dataset.i)].cantidad = parseFloat(input.value) || 0;
+        actualizarTotales();
     });
     tbodyItems.addEventListener('click', e => {
         const tr = e.target.closest('tr');
@@ -538,13 +858,13 @@ document.addEventListener('DOMContentLoaded', () => {
             renderItems();
         }
     });
-    // Catálogo
     const dlg = $('dlgCatalogo');
     $('btnCatalogo').addEventListener('click', abrirCatalogo);
     $('btnCerrarCatalogo').addEventListener('click', () => dlg.close());
     $('btnListoCatalogo').addEventListener('click', () => dlg.close());
+    document.getElementById('btnAgregarListaCompleta')?.addEventListener('click', agregarListaCompleta);
     dlg.addEventListener('click', e => { if (e.target === dlg)
-        dlg.close(); }); // clic en el fondo oscuro
+        dlg.close(); });
     $('buscarArticulo').addEventListener('input', renderCatalogo);
     const lista = $('listaArticulos');
     const articuloDe = (el) => {
@@ -581,7 +901,8 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
     $('formFactura').addEventListener('submit', guardarFactura);
+    $('fechaEmision').value = hoyLocal();
     renderItems();
-    cargarClientes();
+    cargarParametros().then(() => cargarClientes());
     cargarCatalogo().then(() => actualizarTotales());
 });
