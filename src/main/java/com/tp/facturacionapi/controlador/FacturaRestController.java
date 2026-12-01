@@ -1,5 +1,6 @@
 package com.tp.facturacionapi.controlador;
 
+import com.tp.facturacionapi.modelo.FacturaBorradorDTO;
 import com.tp.facturacionapi.modelo.FacturaComprobanteDTO;
 import com.tp.facturacionapi.modelo.FacturaReporteDTO;
 import com.tp.facturacionapi.modelo.PaginaDTO;
@@ -64,6 +65,18 @@ public class FacturaRestController {
     @GetMapping("/{id}")
     public ResponseEntity<FacturaComprobanteDTO> obtenerComprobante(@PathVariable Long id) {
         return ResponseEntity.ok(facturaServicio.obtenerComprobante(id));
+    }
+
+    // Borrador completo (con los ids que necesita el formulario) para seguir editándolo
+    @GetMapping("/{id}/borrador")
+    public ResponseEntity<FacturaBorradorDTO> obtenerBorrador(@PathVariable Long id) {
+        return ResponseEntity.ok(facturaServicio.obtenerBorrador(id));
+    }
+
+    // Informa a ARCA un borrador guardado antes: pide el CAE y lo pasa a EMITIDA
+    @PostMapping("/{id}/informar-afip")
+    public ResponseEntity<FacturaReporteDTO> informarAfip(@PathVariable Long id) {
+        return ResponseEntity.ok(facturaServicio.informarAfip(id));
     }
 
     @PostMapping

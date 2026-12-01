@@ -1,6 +1,6 @@
 import {
-    ArticuloDTO, ClienteDTO, ClienteRequestDTO, CondicionIvaDTO, FacturaComprobanteDTO,
-    FacturaFiltrosDTO, FacturaReporteDTO, FacturaRequestDTO, ListaPrecioDTO, PaginaDTO, PuntoVentaDTO
+    ArticuloDTO, ClienteDTO, ClienteRequestDTO, CondicionIvaDTO, FacturaBorradorDTO, FacturaComprobanteDTO,
+    FacturaFiltrosDTO, FacturaReporteDTO, FacturaRequestDTO, ListaPrecioDTO, PaginaDTO, PuntoVentaDTO, TipoMonedaDTO
 } from '../models/factura.dto.js';
 
 export class FacturaService {
@@ -36,6 +36,14 @@ export class FacturaService {
 
     obtenerComprobante(id: number): Promise<FacturaComprobanteDTO> {
         return this.request(`/facturas/${id}`);
+    }
+
+    obtenerBorrador(id: number): Promise<FacturaBorradorDTO> {
+        return this.request(`/facturas/${id}/borrador`);
+    }
+
+    informarAfip(id: number): Promise<FacturaReporteDTO> {
+        return this.request(`/facturas/${id}/informar-afip`, { method: 'POST' });
     }
 
     obtenerArticulos(listaPrecioId?: number): Promise<ArticuloDTO[]> {
@@ -84,6 +92,10 @@ export class FacturaService {
 
     obtenerPuntosVenta(): Promise<PuntoVentaDTO[]> {
         return this.request('/puntos-venta');
+    }
+
+    obtenerTiposMoneda(): Promise<TipoMonedaDTO[]> {
+        return this.request('/tipos-moneda');
     }
 
     obtenerListasPrecios(): Promise<ListaPrecioDTO[]> {

@@ -184,6 +184,7 @@ body.modal-abierto { overflow: hidden; }
     <nav class="tabs" aria-label="Secciones">
         <button type="button" class="tab" data-vista="nueva" aria-selected="true">Nueva factura</button>
         <button type="button" class="tab" data-vista="lista" aria-selected="false">Comprobantes</button>
+        <button type="button" class="tab" data-vista="borradores" aria-selected="false">Borradores</button>
     </nav>
     <span id="estadoApi" class="pill" title="Conexi&oacute;n con la API">Conectando&hellip;</span>
 </header>
@@ -218,6 +219,9 @@ body.modal-abierto { overflow: hidden; }
                     <label>Moneda
                         <select id="tipoMonedaId"><option value="1">Pesos (ARS)</option></select>
                     </label>
+                    <label id="cotizacionWrap" hidden>Cotizaci&oacute;n del d&oacute;lar (pesos por US$ 1)
+                        <input type="number" id="cotizacion" min="0" step="0.01" inputmode="decimal" placeholder="Ej: 1200,00">
+                    </label>
                 </div>
             </section>
 
@@ -247,9 +251,27 @@ body.modal-abierto { overflow: hidden; }
             </section>
 
             <div class="acciones-form">
-                <button type="submit" class="btn primary" id="btnGuardar">Guardar factura</button>
+                <button type="submit" class="btn primary" id="btnGuardar">Guardar e informar a ARCA</button>
+                <button type="button" class="btn" id="btnBorrador" title="Guarda la factura sin informarla a ARCA para editarla despu&eacute;s">Guardar borrador</button>
+                <button type="button" class="btn" id="btnCancelarEdicion" hidden>Cancelar edici&oacute;n</button>
             </div>
         </form>
+    </div>
+
+    <!-- ========== BORRADORES ========== -->
+    <div id="vistaBorradores" class="vista" hidden>
+        <section class="card">
+            <h2>Borradores (sin informar a ARCA)</h2>
+            <p class="muted">Estas facturas todav&iacute;a no tienen CAE: pod&eacute;s editarlas y informarlas cuando quieras.</p>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                    <tr><th>N.&ordm;</th><th>Fecha</th><th>Cliente</th><th class="num">Importe</th><th></th></tr>
+                    </thead>
+                    <tbody id="tablaBorradoresBody"></tbody>
+                </table>
+            </div>
+        </section>
     </div>
 
     <!-- ========== COMPROBANTES ========== -->
@@ -402,6 +424,6 @@ body.modal-abierto { overflow: hidden; }
     </div>
 </div>
 
-<script type="module" src="dist/app.js?v=8"></script>
+<script type="module" src="dist/app.js?v=11"></script>
 </body>
 </html>

@@ -16,6 +16,9 @@ import lombok.*;
 @ToString(callSuper = true)
 public class ListaPrecio extends AuditoriaApp {
 
+    public static final String COD_MAYORISTA = "LP-MAYORISTA";
+    public static final String COD_ESPECIALES = "LP-ESPECIALES";
+
     @Column(nullable = false)
     private String codigo;
 

@@ -35,6 +35,12 @@ export class FacturaService {
     obtenerComprobante(id) {
         return this.request(`/facturas/${id}`);
     }
+    obtenerBorrador(id) {
+        return this.request(`/facturas/${id}/borrador`);
+    }
+    informarAfip(id) {
+        return this.request(`/facturas/${id}/informar-afip`, { method: 'POST' });
+    }
     obtenerArticulos(listaPrecioId) {
         const qs = listaPrecioId ? `?listaPrecioId=${encodeURIComponent(String(listaPrecioId))}` : '';
         return this.request(`/listas-precios-articulos/catalogo${qs}`);
@@ -73,6 +79,9 @@ export class FacturaService {
     }
     obtenerPuntosVenta() {
         return this.request('/puntos-venta');
+    }
+    obtenerTiposMoneda() {
+        return this.request('/tipos-moneda');
     }
     obtenerListasPrecios() {
         return this.request('/listas-precios');

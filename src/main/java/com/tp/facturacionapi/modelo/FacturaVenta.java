@@ -40,6 +40,9 @@ public class FacturaVenta extends AuditoriaApp {
     @JoinColumn(name = "tipo_moneda_id", nullable = true)
     private TipoMoneda tipoMoneda;
 
+    // Cotización del dólar (pesos por US$ 1) usada al emitir. Null si la factura es en pesos.
+    private Double cotizacion;
+
     private double importeCobrado;
     private double importeSaldo;
 

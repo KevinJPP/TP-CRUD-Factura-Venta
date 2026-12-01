@@ -17,5 +17,8 @@ public class FacturaRequestDTO {
     private Long condicionIvaId;
     private Long puntoVentaId;
     private Long tipoMonedaId;
+    private Double cotizacion;
+    // false = guardar como borrador sin informar a ARCA. Si no viene, se informa (comportamiento anterior).
+    private Boolean informarAfip;
     private List<FacturaDetalleRequestDTO> detalles;
 }

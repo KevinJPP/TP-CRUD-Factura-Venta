@@ -13,6 +13,8 @@ export interface FacturaRequestDTO {
     puntoVentaId?: number;
     condicionIvaId?: number;
     tipoMonedaId?: number;
+    cotizacion?: number;
+    informarAfip?: boolean;
     detalles?: FacturaDetalleRequestDTO[];
 }
 
@@ -131,4 +133,34 @@ export interface FacturaComprobanteDTO {
     importeNeto: number;
     importeIva: number;
     importeTotal: number;
+    codigoMoneda?: 'ARS' | 'USD' | string;
+    cotizacion?: number | null;
+    importeTotalArs?: number;
+}
+
+export interface TipoMonedaDTO {
+    id: number;
+    denominacion: string;
+}
+
+export interface FacturaBorradorItemDTO {
+    listaPrecioArticuloId: number;
+    articuloId: number;
+    codigo: string;
+    denominacion: string;
+    cantidad: number;
+    precioUnitario: number;
+}
+
+export interface FacturaBorradorDTO {
+    id: number;
+    fechaEmision: string | null;
+    clienteId: number;
+    clienteDenominacion: string | null;
+    clienteCuit: string | null;
+    condicionIvaId: number | null;
+    puntoVentaId: number | null;
+    tipoMonedaId: number | null;
+    cotizacion: number | null;
+    items: FacturaBorradorItemDTO[];
 }

@@ -38,6 +38,12 @@ public class FacturaComprobanteDTO {
     private Double importeIva;
     private Double importeTotal;
 
+    // Moneda en la que están expresados los importes de arriba ("ARS" o "USD"),
+    // cotización usada (solo USD) y el total en pesos, que es lo que se autorizó en ARCA.
+    private String codigoMoneda;
+    private Double cotizacion;
+    private Double importeTotalArs;
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

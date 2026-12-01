@@ -4,16 +4,22 @@ import com.tp.facturacionapi.modelo.Articulo;
 import com.tp.facturacionapi.modelo.CondicionIva;
 import com.tp.facturacionapi.modelo.ListaPrecio;
 import com.tp.facturacionapi.modelo.ListaPrecioArticulo;
+import com.tp.facturacionapi.modelo.PuntoVenta;
+import com.tp.facturacionapi.modelo.TipoMoneda;
 import com.tp.facturacionapi.repositorio.ArticuloRepositorio;
 import com.tp.facturacionapi.repositorio.CondicionIvaRepositorio;
 import com.tp.facturacionapi.repositorio.ListaPrecioArticuloRepositorio;
 import com.tp.facturacionapi.repositorio.ListaPrecioRepositorio;
+import com.tp.facturacionapi.repositorio.PuntoVentaRepositorio;
+import com.tp.facturacionapi.repositorio.TipoMonedaRepositorio;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -108,6 +114,7 @@ public class DatosIniciales {
     }
 
     @Bean
+    @Order(1)
     CommandLineRunner cargarArticulos(ArticuloRepositorio articulos,
                                       ListaPrecioRepositorio listas,
                                       ListaPrecioArticuloRepositorio precios) {
@@ -143,5 +150,151 @@ public class DatosIniciales {
                 }
             }
         };
+    }
+
+    /** Descuento de la lista Mayorista respecto del precio de lista (5 %). */
+    private static final double DESCUENTO_MAYORISTA = 0.05;
+
+    // {codigo de articulo, % de descuento} para la lista "Precios especiales"
+    private static final Object[][] ESPECIALES = {
+            {"ALM-001", 10.0},  // Fideos tirabuzón 500 g
+            {"ALM-002", 10.0},  // Fideos spaghetti 500 g
+            {"ALM-004", 15.0},  // Arroz largo fino 1 kg
+            {"ALM-010", 12.0},  // Aceite de girasol 900 ml
+            {"DES-001", 20.0},  // Yerba mate 1 kg
+            {"DES-005", 15.0},  // Dulce de leche 400 g
+            {"LAC-001", 8.0},   // Leche entera 1 L
+            {"LAC-006", 10.0},  // Huevos docena
+            {"BEB-001", 10.0},  // Agua mineral 2 L
+            {"BEB-003", 15.0},  // Gaseosa cola 2,25 L
+            {"LIM-001", 12.0},  // Detergente 750 ml
+            {"LIM-004", 18.0},  // Papel higiénico x4
+    };
+
+    /**
+     * Crea las listas "Mayorista" y "Precios especiales" si no existen.
+     * Mayorista se completa con TODOS los artículos al 95 % del precio vigente (5 % más barato);
+     * solo agrega los artículos que todavía no están en la lista, así que no pisa cambios manuales.
+     * Precios especiales se completa con una selección de artículos (tabla ESPECIALES), cada uno con su % de descuento.
+     */
+    @Bean
+    @Order(2)
+    CommandLineRunner cargarListasMayoristaYEspeciales(ArticuloRepositorio articulos,
+                                                       ListaPrecioRepositorio listas,
+                                                       ListaPrecioArticuloRepositorio precios) {
+        return args -> {
+            ListaPrecio mayorista = obtenerOCrearLista(listas, ListaPrecio.COD_MAYORISTA, "Mayorista");
+            ListaPrecio especiales = obtenerOCrearLista(listas, ListaPrecio.COD_ESPECIALES, "Precios especiales");
+
+            // Precio vigente de cada artículo = el de "Todas las listas" (sin contar Mayorista ni Especiales)
+            Map<Long, Double> precioBase = new HashMap<>();
+            for (ListaPrecioArticulo p : precios.findAllByOrderByIdAsc()) {
+                String cod = p.getListaPrecio() == null ? null : p.getListaPrecio().getCodigo();
+                if (ListaPrecio.COD_MAYORISTA.equals(cod) || ListaPrecio.COD_ESPECIALES.equals(cod)) continue;
+                if (p.getArticulo() != null) precioBase.put(p.getArticulo().getId(), p.getPrecioVenta());
+            }
+
+            Set<Long> yaEnMayorista = new HashSet<>();
+            precios.findByListaPrecioIdOrderByIdAsc(mayorista.getId())
+                    .forEach(p -> { if (p.getArticulo() != null) yaEnMayorista.add(p.getArticulo().getId()); });
+
+            for (Articulo a : articulos.findAll()) {
+                Double base = precioBase.get(a.getId());
+                if (base == null || yaEnMayorista.contains(a.getId())) continue;
+                ListaPrecioArticulo lpa = new ListaPrecioArticulo();
+                lpa.setListaPrecio(mayorista);
+                lpa.setArticulo(a);
+                lpa.setPrecioVenta(Math.round(base * (1 - DESCUENTO_MAYORISTA) * 100.0) / 100.0);
+                precios.save(lpa);
+            }
+
+            // Precios especiales: solo los artículos de ESPECIALES, cada uno con su % de descuento
+            Map<String, Articulo> porCodigo = new HashMap<>();
+            articulos.findAll().forEach(a -> porCodigo.putIfAbsent(a.getCodigo(), a));
+
+            Set<Long> yaEnEspeciales = new HashSet<>();
+            precios.findByListaPrecioIdOrderByIdAsc(especiales.getId())
+                    .forEach(p -> { if (p.getArticulo() != null) yaEnEspeciales.add(p.getArticulo().getId()); });
+
+            for (Object[] fila : ESPECIALES) {
+                Articulo a = porCodigo.get((String) fila[0]);
+                if (a == null || yaEnEspeciales.contains(a.getId())) continue;
+                Double base = precioBase.get(a.getId());
+                if (base == null) continue;
+                double descuento = (Double) fila[1] / 100.0;
+                ListaPrecioArticulo lpa = new ListaPrecioArticulo();
+                lpa.setListaPrecio(especiales);
+                lpa.setArticulo(a);
+                lpa.setPrecioVenta(Math.round(base * (1 - descuento) * 100.0) / 100.0);
+                precios.save(lpa);
+            }
+        };
+    }
+
+    private static ListaPrecio obtenerOCrearLista(ListaPrecioRepositorio listas, String codigo, String denominacion) {
+        return listas.findAll().stream()
+                .filter(l -> codigo.equals(l.getCodigo()))
+                .findFirst()
+                .orElseGet(() -> {
+                    ListaPrecio nueva = new ListaPrecio();
+                    nueva.setCodigo(codigo);
+                    nueva.setDenominacion(denominacion);
+                    return listas.save(nueva);
+                });
+    }
+
+    // {numero, descripcion} de los puntos de venta extra
+    private static final Object[][] PUNTOS_VENTA = {
+            {2, "Godoy Cruz"},
+            {3, "Guaymallén"},
+    };
+
+    /** Crea los puntos de venta Godoy Cruz y Guaymallén si todavía no existen (no toca los ya cargados). */
+    @Bean
+    @Order(3)
+    CommandLineRunner cargarPuntosVenta(PuntoVentaRepositorio puntosVenta) {
+        return args -> {
+            for (Object[] fila : PUNTOS_VENTA) {
+                int numero = (Integer) fila[0];
+                boolean existe = puntosVenta.findAll().stream().anyMatch(pv -> pv.getNumero() == numero);
+                if (!existe) {
+                    PuntoVenta nuevo = new PuntoVenta();
+                    nuevo.setNumero(numero);
+                    nuevo.setDescripcion((String) fila[1]);
+                    puntosVenta.save(nuevo);
+                }
+            }
+        };
+    }
+
+    /** Se asegura de que existan las monedas Pesos (ARS) y Dólar (USD). No toca las ya cargadas. */
+    @Bean
+    @Order(4)
+    CommandLineRunner cargarMonedas(TipoMonedaRepositorio monedas) {
+        return args -> {
+            List<TipoMoneda> todas = monedas.findAll();
+            boolean hayPesos = todas.stream().anyMatch(m -> contiene(m, "peso", "ars"));
+            boolean hayDolar = todas.stream().anyMatch(m -> contiene(m, "dólar", "dolar", "usd"));
+            // Pesos primero: el sistema usa el id 1 como moneda por defecto
+            if (!hayPesos) {
+                TipoMoneda pesos = new TipoMoneda();
+                pesos.setDenominacion("Pesos (ARS)");
+                monedas.save(pesos);
+            }
+            if (!hayDolar) {
+                TipoMoneda dolar = new TipoMoneda();
+                dolar.setDenominacion("Dólar (USD)");
+                monedas.save(dolar);
+            }
+        };
+    }
+
+    private static boolean contiene(TipoMoneda m, String... claves) {
+        if (m.getDenominacion() == null) return false;
+        String d = m.getDenominacion().toLowerCase();
+        for (String c : claves) {
+            if (d.contains(c)) return true;
+        }
+        return false;
     }
 }

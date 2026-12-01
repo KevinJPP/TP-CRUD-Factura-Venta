@@ -23,6 +23,7 @@ const moneda = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'AR
 let items = [];
 let catalogo = [];
 let listasPrecios = [];
+let tiposMoneda = [];
 let puntosVenta = [];
 let condicionesIva = [];
 let clientesCombo = [];
@@ -37,6 +38,7 @@ let totalFacturas = 0;
 let totalPaginas = 1;
 let resumen = null;
 let timerBusqueda;
+let borradorEditandoId = null;
 const $ = (id) => document.getElementById(id);
 function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -210,8 +212,8 @@ function htmlComprobante(c) {
             <td>${esc(it.codigo ?? it.articuloId ?? '')}</td>
             <td class="desc">${esc(it.descripcion)}</td>
             <td class="num">${it.cantidad.toLocaleString('es-AR')}</td>
-            <td class="num">${moneda.format(it.precioUnitario)}</td>
-            <td class="num">${moneda.format(it.subtotal)}</td>
+            <td class="num">${fmtComprobante(it.precioUnitario, c)}</td>
+            <td class="num">${fmtComprobante(it.subtotal, c)}</td>
         </tr>`).join('')
         : '<tr><td colspan="5" class="vacio">El comprobante no tiene ítems.</td></tr>';
     return `
@@ -236,6 +238,7 @@ function htmlComprobante(c) {
         <div><span>Domicilio</span><strong>${esc(c.clienteDomicilio || '—')}</strong></div>
         <div><span>Condición IVA</span><strong>${esc(c.condicionIva || '—')}</strong></div>
         <div><span>Moneda</span><strong>${esc(c.moneda || 'ARS')}</strong></div>
+        ${c.codigoMoneda === 'USD' && c.cotizacion ? `<div><span>Cotización dólar</span><strong>${moneda.format(c.cotizacion)}</strong></div>` : ''}
     </section>
 
     <table class="cp-items">
@@ -244,9 +247,10 @@ function htmlComprobante(c) {
     </table>
 
     <dl class="totales cp-totales">
-        <div><dt>${discriminaIva ? 'Neto gravado' : 'Subtotal'}</dt><dd>${moneda.format(c.importeNeto)}</dd></div>
-        ${discriminaIva ? `<div><dt>IVA 21%</dt><dd>${moneda.format(c.importeIva)}</dd></div>` : ''}
-        <div class="total"><dt>Total</dt><dd>${moneda.format(c.importeTotal)}</dd></div>
+        <div><dt>${discriminaIva ? 'Neto gravado' : 'Subtotal'}</dt><dd>${fmtComprobante(c.importeNeto, c)}</dd></div>
+        ${discriminaIva ? `<div><dt>IVA 21%</dt><dd>${fmtComprobante(c.importeIva, c)}</dd></div>` : ''}
+        <div class="total"><dt>Total</dt><dd>${fmtComprobante(c.importeTotal, c)}</dd></div>
+        ${c.codigoMoneda === 'USD' && c.importeTotalArs != null ? `<div><dt>Equivalente en pesos</dt><dd>${moneda.format(c.importeTotalArs)}</dd></div>` : ''}
     </dl>
 
     <footer class="cp-pie">
@@ -336,6 +340,11 @@ async function cargarParametros() {
             condicionesIva.map(ci => `<option value="${ci.id}">${esc(ci.denominacion)}</option>`).join('');
         const optsLista = listasPrecios.filter(lp => !["LP-LACTEOS", "LP-BEBIDAS"].includes(lp.codigo ?? "")).map(lp => `<option value="${lp.id}">${esc(lp.denominacion)}</option>`).join('');
         selNuevaLista.innerHTML = '<option value="">Sin lista</option>' + optsLista;
+        try {
+            tiposMoneda = await service.obtenerTiposMoneda();
+            poblarSelectMoneda();
+        }
+        catch { /* si falla, queda la opción "Pesos" por defecto */ }
         marcarApi(true);
     }
     catch (e) {
@@ -516,9 +525,52 @@ async function guardarCliente(e) {
 function mostrarVista(vista) {
     $('vistaNueva').hidden = vista !== 'nueva';
     $('vistaLista').hidden = vista !== 'lista';
+    $('vistaBorradores').hidden = vista !== 'borradores';
     document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.vista === vista)));
     if (vista === 'lista')
         cargarFacturas();
+    if (vista === 'borradores')
+        cargarBorradores();
+}
+const monedaUsd = new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'USD' });
+function esDolarSeleccionado() {
+    const sel = document.getElementById('tipoMonedaId');
+    const texto = (sel?.selectedOptions[0]?.textContent ?? '').toLowerCase();
+    return /d[oó]lar|usd/.test(texto);
+}
+function getCotizacion() {
+    const v = parseFloat($('cotizacion').value);
+    return v > 0 ? v : 0;
+}
+// Los precios de la lista están en pesos. Si la moneda elegida es dólar y ya se ingresó la
+// cotización, el monto se convierte (pesos / cotización); si no, se muestra en pesos.
+function fmt(montoPesos) {
+    const cot = getCotizacion();
+    return esDolarSeleccionado() && cot > 0 ? monedaUsd.format(montoPesos / cot) : moneda.format(montoPesos);
+}
+// Formatea un importe de un comprobante ya guardado (el backend lo devuelve en su moneda).
+function fmtComprobante(monto, c) {
+    return (c.codigoMoneda === 'USD' ? monedaUsd : moneda).format(monto);
+}
+function refrescarMontos() {
+    renderItems();
+    renderCatalogo();
+}
+function actualizarMoneda() {
+    const dolar = esDolarSeleccionado();
+    $('cotizacionWrap').hidden = !dolar;
+    if (!dolar)
+        $('cotizacion').value = '';
+    refrescarMontos();
+}
+function poblarSelectMoneda() {
+    if (tiposMoneda.length === 0)
+        return;
+    const sel = $('tipoMonedaId');
+    const actual = sel.value;
+    sel.innerHTML = tiposMoneda.map(m => `<option value="${m.id}">${esc(m.denominacion)}</option>`).join('');
+    if (actual && [...sel.options].some(o => o.value === actual))
+        sel.value = actual;
 }
 function renderItems() {
     $('sinItems').hidden = items.length > 0;
@@ -527,7 +579,7 @@ function renderItems() {
         <td class="nombre-art" data-nombre></td>
         <td>${esc(it.codigo)}</td>
         <td><input type="number" data-campo="cantidad" min="1" step="1" value="${it.cantidad}" required></td>
-        <td>${moneda.format(it.precioUnitario)}</td>
+        <td>${fmt(it.precioUnitario)}</td>
         <td class="num" data-subtotal></td>
         <td class="num"><button type="button" class="btn sm danger" data-quitar title="Quitar ítem" aria-label="Quitar ítem">✕</button></td>
     </tr>`).join('');
@@ -539,12 +591,12 @@ function actualizarTotales() {
         const it = items[Number(tr.dataset.i)];
         const sub = (it.cantidad || 0) * (it.precioUnitario || 0);
         neto += sub;
-        tr.querySelector('[data-subtotal]').textContent = moneda.format(sub);
+        tr.querySelector('[data-subtotal]').textContent = fmt(sub);
         const celdaNombre = tr.querySelector('[data-nombre]');
         celdaNombre.textContent = it.denominacion || '—';
         celdaNombre.classList.toggle('sin', !it.denominacion);
     });
-    $('totTotal').textContent = moneda.format(neto * (1 + IVA));
+    $('totTotal').textContent = fmt(neto * (1 + IVA));
     renderResumenCarrito(neto);
 }
 function getListaCatalogoId() {
@@ -559,7 +611,7 @@ function poblarSelectListaCatalogo() {
         return;
     const actual = sel.value;
     sel.innerHTML = '<option value="">Todas las listas</option>' +
-        listasPrecios.filter(lp => ["LP-LACTEOS", "LP-BEBIDAS"].includes(lp.codigo ?? "")).map(lp => `<option value="${lp.id}">${esc(lp.denominacion)}</option>`).join('');
+        listasPrecios.filter(lp => ["LP-LACTEOS", "LP-BEBIDAS", "LP-MAYORISTA", "LP-ESPECIALES"].includes(lp.codigo ?? "")).map(lp => `<option value="${lp.id}">${esc(lp.denominacion)}</option>`).join('');
     if (actual && [...sel.options].some(o => o.value === actual)) {
         sel.value = actual;
     }
@@ -593,10 +645,10 @@ function renderResumenCarrito(neto) {
     const subtotal = neto ?? items.reduce((a, it) => a + (it.cantidad || 0) * (it.precioUnitario || 0), 0);
     el.innerHTML = items.length === 0
         ? 'Carrito vacío'
-        : `<strong>${items.length}</strong> artículo${items.length === 1 ? '' : 's'} · ${unidades} u. · Neto <strong>${moneda.format(subtotal)}</strong>`;
+        : `<strong>${items.length}</strong> artículo${items.length === 1 ? '' : 's'} · ${unidades} u. · Neto <strong>${fmt(subtotal)}</strong>`;
 }
 function totalFila(art, cantidad) {
-    return `${cantidad} u. = ${moneda.format(art.precio * cantidad)}`;
+    return `${cantidad} u. = ${fmt(art.precio * cantidad)}`;
 }
 function actualizarTotalFila(li, art, cantidad) {
     li.querySelector('[data-total]').textContent = totalFila(art, cantidad);
@@ -617,7 +669,7 @@ function renderCatalogo() {
                 <div class="art-cod">${esc(a.codigo)}${enCarrito ? ` · <span class="en-carrito">en carrito: ${enCarrito}</span>` : ''}</div>
             </div>
             <div class="art-precio">
-                <div>${moneda.format(a.precio)}</div>
+                <div>${fmt(a.precio)}</div>
                 <div class="art-total" data-total>${totalFila(a, cant)}</div>
             </div>
             <div class="stepper">
@@ -712,8 +764,23 @@ function hoyLocal() {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
-async function guardarFactura(e) {
-    e.preventDefault();
+function limpiarFormulario() {
+    items = [];
+    borradorEditandoId = null;
+    $('formFactura').reset();
+    actualizarMoneda();
+    seleccionarCliente(null);
+    $('fechaEmision').value = hoyLocal();
+    renderItems();
+    actualizarBotonesEdicion();
+}
+function actualizarBotonesEdicion() {
+    const editando = borradorEditandoId !== null;
+    $('btnBorrador').textContent = editando ? 'Guardar cambios del borrador' : 'Guardar borrador';
+    $('btnCancelarEdicion').hidden = !editando;
+}
+// informar=true: guarda y pide el CAE a ARCA. informar=false: guarda como borrador sin tocar ARCA.
+async function guardarFactura(informar) {
     if (!clienteSel)
         return toast('Elegí un cliente.', 'error');
     const fecha = $('fechaEmision').value;
@@ -721,33 +788,124 @@ async function guardarFactura(e) {
         return toast('Indicá la fecha de emisión.', 'error');
     if (items.length === 0)
         return toast('Agregá al menos un ítem.', 'error');
+    const dolar = esDolarSeleccionado();
+    if (dolar && getCotizacion() <= 0) {
+        $('cotizacion').focus();
+        return toast('Ingresá la cotización del dólar.', 'error');
+    }
     const pvVal = $('puntoVentaId').value;
     const ivaVal = $('condicionIvaId').value;
-    const btn = $('btnGuardar');
-    btn.disabled = true;
+    const payload = {
+        clienteId: clienteSel.id,
+        puntoVentaId: pvVal ? Number(pvVal) : undefined,
+        condicionIvaId: ivaVal ? Number(ivaVal) : undefined,
+        tipoMonedaId: Number($('tipoMonedaId').value) || 1,
+        cotizacion: dolar ? getCotizacion() : undefined,
+        fechaEmision: `${fecha}T00:00:00`,
+        informarAfip: informar,
+        detalles: items.map(it => ({ listaPrecioArticuloId: it.listaPrecioArticuloId, cantidad: it.cantidad })),
+    };
+    const botones = [$('btnGuardar'), $('btnBorrador')];
+    botones.forEach(b => b.disabled = true);
     try {
-        const f = await service.crearFactura({
-            clienteId: clienteSel.id,
-            puntoVentaId: pvVal ? Number(pvVal) : undefined,
-            condicionIvaId: ivaVal ? Number(ivaVal) : undefined,
-            tipoMonedaId: Number($('tipoMonedaId').value) || 1,
-            fechaEmision: `${fecha}T00:00:00`,
-            estado: 'EMITIDA',
-            detalles: items.map(it => ({ listaPrecioArticuloId: it.listaPrecioArticuloId, cantidad: it.cantidad })),
-        });
-        toast(`Factura #${f.id} creada por ${moneda.format(f.importeTotal)}.`, 'exito');
-        items = [];
-        $('formFactura').reset();
-        seleccionarCliente(null);
-        $('fechaEmision').value = hoyLocal();
-        renderItems();
+        let f;
+        if (borradorEditandoId !== null) {
+            const id = borradorEditandoId;
+            f = await service.actualizarFactura(id, { ...payload, estado: 'BORRADOR' });
+            if (informar)
+                f = await service.informarAfip(id);
+        }
+        else {
+            f = await service.crearFactura(payload);
+        }
+        toast(informar
+            ? `Factura #${f.id} informada a ARCA por ${fmt(f.importeTotal)}.`
+            : `Borrador #${f.id} guardado. Lo encontrás en "Borradores".`, 'exito');
+        limpiarFormulario();
         cargarFacturas();
     }
     catch (err) {
         toast(msgError(err), 'error');
     }
     finally {
-        btn.disabled = false;
+        botones.forEach(b => b.disabled = false);
+    }
+}
+// ---------- Borradores ----------
+async function cargarBorradores() {
+    const tbody = $('tablaBorradoresBody');
+    tbody.innerHTML = '<tr><td colspan="5" class="vacio">Cargando…</td></tr>';
+    try {
+        const resp = await service.obtenerFacturas({ estado: 'BORRADOR', page: 0, size: 100 });
+        const lista = Array.isArray(resp) ? resp.filter(f => f.estado === 'BORRADOR') : resp.content;
+        tbody.innerHTML = lista.length ? lista.map(f => `<tr>
+            <td>#${f.id}</td>
+            <td>${f.fechaEmision ? new Date(f.fechaEmision).toLocaleDateString('es-AR') : 'N/D'}</td>
+            <td>${esc(f.clienteDenominacion)}</td>
+            <td class="num">${moneda.format(f.importeTotal)}</td>
+            <td class="num acciones-fila">
+                <button class="btn sm" data-ver="${f.id}">Ver</button>
+                <button class="btn sm" data-editar-borrador="${f.id}">Editar</button>
+                <button class="btn sm primary" data-informar="${f.id}">Informar a ARCA</button>
+                <button class="btn sm danger" data-borrar="${f.id}">Eliminar</button>
+            </td>
+        </tr>`).join('') : '<tr><td colspan="5" class="vacio">No hay borradores guardados.</td></tr>';
+    }
+    catch (e) {
+        tbody.innerHTML = '<tr><td colspan="5" class="vacio">No se pudo cargar el listado.</td></tr>';
+        toast(msgError(e), 'error');
+    }
+}
+async function editarBorrador(id) {
+    try {
+        const b = await service.obtenerBorrador(id);
+        limpiarFormulario();
+        seleccionarCliente({ id: b.clienteId, denominacion: b.clienteDenominacion ?? '', cuit: b.clienteCuit ?? undefined });
+        if (b.condicionIvaId)
+            $('condicionIvaId').value = String(b.condicionIvaId);
+        if (b.puntoVentaId)
+            $('puntoVentaId').value = String(b.puntoVentaId);
+        if (b.tipoMonedaId)
+            $('tipoMonedaId').value = String(b.tipoMonedaId);
+        $('fechaEmision').value = (b.fechaEmision ?? '').slice(0, 10) || hoyLocal();
+        actualizarMoneda();
+        if (b.cotizacion)
+            $('cotizacion').value = String(b.cotizacion);
+        items = b.items.map(it => ({ ...it }));
+        borradorEditandoId = b.id;
+        renderItems();
+        actualizarBotonesEdicion();
+        mostrarVista('nueva');
+        toast(`Editando el borrador #${b.id}.`, 'exito');
+    }
+    catch (e) {
+        toast(msgError(e), 'error');
+    }
+}
+async function informarBorrador(id) {
+    if (!confirm(`¿Informar el borrador #${id} a ARCA? Se pedirá el CAE y ya no se podrá editar.`))
+        return;
+    try {
+        const f = await service.informarAfip(id);
+        toast(`Borrador #${f.id} informado a ARCA.`, 'exito');
+        await cargarBorradores();
+    }
+    catch (e) {
+        toast(msgError(e), 'error');
+    }
+}
+async function borrarBorrador(id) {
+    if (!confirm(`¿Eliminar el borrador #${id}? No se puede deshacer.`))
+        return;
+    try {
+        await service.eliminarFactura(id);
+        toast(`Borrador #${id} eliminado.`, 'exito');
+        if (borradorEditandoId === id)
+            limpiarFormulario();
+        await cargarBorradores();
+    }
+    catch (e) {
+        toast(msgError(e), 'error');
     }
 }
 document.addEventListener('DOMContentLoaded', () => {
@@ -900,7 +1058,26 @@ document.addEventListener('DOMContentLoaded', () => {
             actualizarTotalFila(ctx.li, ctx.art, n);
         }
     });
-    $('formFactura').addEventListener('submit', guardarFactura);
+    $('formFactura').addEventListener('submit', e => { e.preventDefault(); guardarFactura(true); });
+    $('btnBorrador').addEventListener('click', () => guardarFactura(false));
+    $('btnCancelarEdicion').addEventListener('click', limpiarFormulario);
+    $('tablaBorradoresBody').addEventListener('click', e => {
+        const t = e.target;
+        const ver = t.closest('[data-ver]');
+        const ed = t.closest('[data-editar-borrador]');
+        const inf = t.closest('[data-informar]');
+        const del = t.closest('[data-borrar]');
+        if (ver)
+            abrirComprobante(Number(ver.dataset.ver));
+        else if (ed)
+            editarBorrador(Number(ed.dataset.editarBorrador));
+        else if (inf)
+            informarBorrador(Number(inf.dataset.informar));
+        else if (del)
+            borrarBorrador(Number(del.dataset.borrar));
+    });
+    $('tipoMonedaId').addEventListener('change', actualizarMoneda);
+    $('cotizacion').addEventListener('input', refrescarMontos);
     $('fechaEmision').value = hoyLocal();
     renderItems();
     cargarParametros().then(() => cargarClientes());

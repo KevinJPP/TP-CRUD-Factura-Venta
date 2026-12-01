@@ -15,12 +15,13 @@ import java.time.LocalDateTime;
 @Repository
 public interface FacturaVentaRepositorio extends JpaRepository<FacturaVenta, Long> {
 
+    // Sin filtro de estado los BORRADOR no aparecen: tienen su propia sección y no cuentan como facturados.
     // Filtros compartidos por la consulta de la página, el conteo y el resumen.
     // LEFT JOIN: un comprobante sin cliente no debe desaparecer del listado.
     String FILTROS =
             "WHERE (:fechaDesde IS NULL OR f.fechaEmision >= :fechaDesde) " +
             "AND (:fechaHasta IS NULL OR f.fechaEmision <= :fechaHasta) " +
-            "AND (:estado IS NULL OR f.estado = :estado) " +
+            "AND ((:estado IS NULL AND f.estado <> 'BORRADOR') OR f.estado = :estado) " +
             "AND (:montoMinimo IS NULL OR f.importeTotal >= :montoMinimo) " +
             "AND (:id IS NULL OR f.id = :id) " +
             "AND (:cliente IS NULL OR LOWER(c.denominacion) LIKE LOWER(CONCAT('%', :cliente, '%')))";

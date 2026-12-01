@@ -1,6 +1,7 @@
 package com.tp.facturacionapi.controlador;
 
 import com.tp.facturacionapi.modelo.ArticuloDTO;
+import com.tp.facturacionapi.modelo.ListaPrecio;
 import com.tp.facturacionapi.modelo.ListaPrecioArticulo;
 import com.tp.facturacionapi.repositorio.ListaPrecioArticuloRepositorio;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,7 +34,12 @@ public class ListaPrecioArticuloControlador {
     public List<ArticuloDTO> catalogo(@RequestParam(required = false) Long listaPrecioId) {
         List<ListaPrecioArticulo> registros = (listaPrecioId != null)
                 ? listaPrecioArticuloRepositorio.findByListaPrecioIdOrderByIdAsc(listaPrecioId)
-                : listaPrecioArticuloRepositorio.findAllByOrderByIdAsc();
+                : listaPrecioArticuloRepositorio.findAllByOrderByIdAsc().stream()
+                        // "Todas las listas" no mezcla Mayorista ni Precios especiales (se eligen a propósito)
+                        .filter(lpa -> lpa.getListaPrecio() == null
+                                || !(ListaPrecio.COD_MAYORISTA.equals(lpa.getListaPrecio().getCodigo())
+                                || ListaPrecio.COD_ESPECIALES.equals(lpa.getListaPrecio().getCodigo())))
+                        .toList();
 
         Map<Long, ArticuloDTO> vigentes = new LinkedHashMap<>();
         for (ListaPrecioArticulo lpa : registros) {
